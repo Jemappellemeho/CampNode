@@ -1,11 +1,12 @@
 import { chromium } from 'playwright';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { getGraphDropSlots } from '../../client/src/components/graph/graphDropSlots.ts';
 
 const VIEWPORT_WIDTH = 1900;
 const VIEWPORT_HEIGHT = 870;
-// Model assumption: 1.2 s per click.
-const SECONDS_PER_CLICK = 1.2;
+// KLM click = pointing 1.10 s + button press and release 0.20 s (Card, Moran & Newell, 1980)
+const SECONDS_PER_CLICK = 1.3;
 // Model assumption: 1.5 s per viewport-sized scroll.
 const SECONDS_PER_SCROLL = 1.5;
 const APP_URL = process.env.APP_URL || 'http://localhost:5173';
@@ -93,6 +94,11 @@ function buildRepairMoves(violations) {
 
 function viewportScreens(dx, dy) {
   return Math.max(Math.abs(dx) / VIEWPORT_WIDTH, Math.abs(dy) / VIEWPORT_HEIGHT);
+}
+
+// Part of the vertical drag that does not fit on one screen.
+function verticalDragScrollScreens(dy) {
+  return Math.max(0, Math.abs(dy) / VIEWPORT_HEIGHT - 1);
 }
 
 async function renderedListViolations(page) {
@@ -250,15 +256,20 @@ async function measureList(page, violations, topicMeasurements, repairMovesByVio
     const dragScreens = repairMove?.isTarget
       ? viewportScreens(
         prerequisite.centerX - item.centerX,
-        prerequisite.centerY - item.centerY,
+        prerequisite.centerY - item.top,
       )
+      : null;
+    const dragScrollScreens = repairMove?.isTarget
+      ? verticalDragScrollScreens(prerequisite.centerY - item.top)
       : null;
     results.push({
       clicks,
       scrollSteps,
       dragScreens,
+      dragScrollScreens,
       navigationSeconds: clicks * SECONDS_PER_CLICK +
-        scrollSteps * SECONDS_PER_SCROLL,
+        scrollSteps * SECONDS_PER_SCROLL +
+        (dragScrollScreens ?? 0) * SECONDS_PER_SCROLL,
     });
 
     for (const topicNumber of parents) {
@@ -437,15 +448,32 @@ function graphDragDistance(layout, prerequisiteNumber, dependentNumber) {
     return null;
   }
 
-  const dependentIndex = layout.nodes.indexOf(dependent);
-  const previous = layout.nodes[dependentIndex - 1];
-  if (!previous) return null;
+  const topicIdByNumber = new Map(
+    layout.nodes
+      .filter((node) => node.kind === 'topic')
+      .map((node) => [node.label.slice(1), node.id]),
+  );
+  const flowNodes = layout.nodes.map((node) => {
+    const [topicNumber, subtopicNumber] = node.kind === 'topic'
+      ? [node.label.slice(1), null]
+      : node.label.split('.');
+    return {
+      id: node.id,
+      kind: node.kind,
+      topicId: topicIdByNumber.get(topicNumber),
+      index: node.kind === 'topic' ? -1 : Number(subtopicNumber) - 1,
+      x: node.centerX,
+      y: node.centerY,
+      flowIndex: node.flowIndex,
+    };
+  });
+  const slot = getGraphDropSlots(flowNodes, prerequisite.id)
+    .find((candidate) => candidate.nextNodeId === dependent.id);
+  if (!slot) return null;
 
-  const dropX = (previous.centerX + dependent.centerX) / 2;
-  const dropY = (previous.centerY + dependent.centerY) / 2;
   return {
-    dx: prerequisite.centerX - dropX,
-    dy: prerequisite.centerY - dropY,
+    dx: prerequisite.centerX - slot.x,
+    dy: prerequisite.centerY - slot.y,
   };
 }
 
@@ -559,11 +587,16 @@ async function measureGraph(page, violations, topicDetails, repairMovesByViolati
     const dragScreens = dragVector
       ? viewportScreens(dragVector.dx, dragVector.dy)
       : null;
+    const dragScrollScreens = dragVector
+      ? verticalDragScrollScreens(dragVector.dy)
+      : null;
     results.push({
       clicks,
       scrollSteps,
       dragScreens,
-      navigationSeconds: clicks * SECONDS_PER_CLICK + scrollSteps * SECONDS_PER_SCROLL,
+      dragScrollScreens,
+      navigationSeconds: clicks * SECONDS_PER_CLICK + scrollSteps * SECONDS_PER_SCROLL +
+        (dragScrollScreens ?? 0) * SECONDS_PER_SCROLL,
     });
 
     for (const topicNumber of parents) {
@@ -600,10 +633,12 @@ function printReport(violations, list, graph, repairMoves) {
       listScroll: move.isTarget ? list.results[index].scrollSteps : '-',
       listNavSeconds: move.isTarget ? list.results[index].navigationSeconds : '-',
       listDragScreens: move.isTarget ? list.results[index].dragScreens ?? '-' : '-',
+      listDragScrollScreens: move.isTarget ? list.results[index].dragScrollScreens ?? '-' : '-',
       graphClicks: move.isTarget ? graph.results[index].clicks : '-',
       graphScroll: move.isTarget ? graph.results[index].scrollSteps : '-',
       graphNavSeconds: move.isTarget ? graph.results[index].navigationSeconds : '-',
       graphDragScreens: move.isTarget ? graph.results[index].dragScreens ?? '-' : '-',
+      graphDragScrollScreens: move.isTarget ? graph.results[index].dragScrollScreens ?? '-' : '-',
     };
   });
   const moveResults = repairMoves.moves.map((move) => {
@@ -620,12 +655,20 @@ function printReport(violations, list, graph, repairMoves) {
   const listScroll = list.entry.scrollSteps + sumMoveMetric('list', 'scrollSteps');
   const graphClicks = graph.entry.clicks + sumMoveMetric('graph', 'clicks');
   const graphScroll = graph.entry.scrollSteps + sumMoveMetric('graph', 'scrollSteps');
+  const sumDragScroll = (view) => moveResults.reduce(
+    (sum, result) => sum + (result[view].dragScrollScreens ?? 0),
+    0,
+  );
+  const listDragScroll = sumDragScroll('list');
+  const graphDragScroll = sumDragScroll('graph');
   const rows = [...violationRows, {
     violation: 'TOTAL (entry + moves)',
     move: `${repairMoves.moves.length} unique moves`,
     listClicks,
     listScroll,
-    listNavSeconds: listClicks * SECONDS_PER_CLICK + listScroll * SECONDS_PER_SCROLL,
+    listNavSeconds: listClicks * SECONDS_PER_CLICK + listScroll * SECONDS_PER_SCROLL +
+      listDragScroll * SECONDS_PER_SCROLL,
+    listDragScrollScreens: listDragScroll,
     listDragScreens: repairMoves.moves.every((move) =>
       typeof list.results.find((result, index) =>
         violationKey(violations[index]) === violationKey(move.target),
@@ -640,7 +683,9 @@ function printReport(violations, list, graph, repairMoves) {
       : '-',
     graphClicks,
     graphScroll,
-    graphNavSeconds: graphClicks * SECONDS_PER_CLICK + graphScroll * SECONDS_PER_SCROLL,
+    graphNavSeconds: graphClicks * SECONDS_PER_CLICK + graphScroll * SECONDS_PER_SCROLL +
+      graphDragScroll * SECONDS_PER_SCROLL,
+    graphDragScrollScreens: graphDragScroll,
     graphDragScreens: repairMoves.moves.every((move) => {
       const index = violations.findIndex((violation) =>
         violationKey(violation) === violationKey(move.target),
@@ -659,14 +704,14 @@ function printReport(violations, list, graph, repairMoves) {
   const headers = [
     'violation',
     'repair move',
-    'list clicks', 'list scroll screens', 'list nav sec', 'list drag screens',
-    'graph clicks', 'graph scroll screens', 'graph nav sec', 'graph drag screens',
+    'list clicks', 'list scroll screens', 'list nav sec', 'list drag screens', 'list drag scroll screens',
+    'graph clicks', 'graph scroll screens', 'graph nav sec', 'graph drag screens', 'graph drag scroll screens',
   ];
   const fields = [
     'violation',
     'move',
-    'listClicks', 'listScroll', 'listNavSeconds', 'listDragScreens',
-    'graphClicks', 'graphScroll', 'graphNavSeconds', 'graphDragScreens',
+    'listClicks', 'listScroll', 'listNavSeconds', 'listDragScreens', 'listDragScrollScreens',
+    'graphClicks', 'graphScroll', 'graphNavSeconds', 'graphDragScreens', 'graphDragScrollScreens',
   ];
   const widths = headers.map((header, index) =>
     Math.max(header.length, ...rows.map((row) => String(row[fields[index]]).length)),
@@ -681,7 +726,7 @@ function printReport(violations, list, graph, repairMoves) {
       typeof row[field] === 'number' && field.endsWith('Seconds')
         ? row[field].toFixed(1)
         : typeof row[field] === 'number' &&
-            (field === 'graphDragScreens' || field === 'listDragScreens')
+            field.endsWith('DragScreens') || field.endsWith('DragScrollScreens')
           ? row[field].toFixed(2)
         : row[field],
     )));
@@ -702,7 +747,7 @@ function printReport(violations, list, graph, repairMoves) {
   console.log(`drag screens use the larger of horizontal distance / ${VIEWPORT_WIDTH} and vertical distance / ${VIEWPORT_HEIGHT}; drag time and thinking time are excluded`);
   console.log('D3 assumption: Start logged in, NODES tab open, view selected, page scrollY=0, all topics closed, Prerequisites not clicked.');
   console.log('D6 assumption: Start each violation at Pe; open only its parent topics (count closed-to-open clicks), read fresh positions, route vertical plus graph horizontal screens, then close parents without counting reset.');
-  console.log('D6 nav seconds are derived as clicks * 1.2 s + scroll screens * 1.5 s.');
+  console.log('D6 nav seconds are derived as clicks * 1.3 s + scroll screens * 1.5 s + drag scroll screens * 1.5 s (vertical drag beyond one screen of 870 px).');
   console.log('D8 assumption: Drag the prerequisite before its earliest dependent as a simple reposition; moves are not executed.');
 }
 

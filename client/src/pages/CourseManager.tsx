@@ -3,7 +3,7 @@ import { useEffect, useState, useCallback, useRef } from 'react';
 import ProfessorGraph from '../components/graph/ProfessorGraph';
 import { useParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
-import { Trash2, ChevronLeft, Globe, Lock, List, Network } from 'lucide-react';
+import { Trash2, ChevronLeft, Globe, Lock, List, Network, Undo2 } from 'lucide-react';
 import { api } from '../utils/api';
 import { moveSubtopic } from '../utils/moveSubtopic';
 import GuideOverlay from '../components/GuideOverlay';
@@ -13,7 +13,7 @@ import TopicCard from './courseManager/TopicCard';
 import QuizEditorModal, { getEmptyQuestion } from './courseManager/QuizEditorModal';
 import CourseStatisticsTab from './courseManager/CourseStatisticsTab';
 import { findViolations } from '../utils/prerequisiteViolations';
-import { SHOW_LIST_WARNINGS } from './courseManager/courseManagerConstants';
+import { SHOW_LIST_WARNINGS, SHOW_UNDO } from './courseManager/courseManagerConstants';
 import {
   OverviewTab,
   StudentsTab,
@@ -31,6 +31,8 @@ export default function CourseManager() {
   const [moveMessage, setMoveMessage] = useState<string | null>(null);
   const [movingSubtopicId, setMovingSubtopicId] = useState<string | null>(null);
   const [draggingSubtopicId, setDraggingSubtopicId] = useState<string | null>(null);
+  // Successful moves of this session, newest last: where each subtopic came from.
+  const [undoStack, setUndoStack] = useState<{ subtopicId: string; fromParentId: string; fromIndex: number }[]>([]);
   const [prereqBusy, setPrereqBusy] = useState(false);
   const moveBusyRef = useRef(false);
   const moveMessageTimerRef = useRef<number | null>(null);
@@ -184,13 +186,18 @@ export default function CourseManager() {
   const performMove = async (
     subtopicId: string,
     targetParentId: string,
-    targetIndex: number
-  ) => {
-    if (moveBusy || moveBusyRef.current) return;
+    targetIndex: number,
+    recordUndo = true
+  ): Promise<boolean> => {
+    if (moveBusy || moveBusyRef.current) return false;
     moveBusyRef.current = true;
     const moveStartedAt = Date.now();
     setMoveBusy(true);
     setMovingSubtopicId(subtopicId);
+    const fromParent = course?.topics?.find((topic: any) =>
+      topic.subtopics?.some((subtopic: any) => subtopic.id === subtopicId)
+    );
+    const fromIndex = fromParent?.subtopics?.findIndex((subtopic: any) => subtopic.id === subtopicId) ?? -1;
     try {
       const previous = moveSubtopicLocal(subtopicId, targetParentId, targetIndex);
       const result = await moveSubtopic(courseId || '', subtopicId, targetParentId, targetIndex);
@@ -200,11 +207,15 @@ export default function CourseManager() {
           window.clearTimeout(moveMessageTimerRef.current);
           moveMessageTimerRef.current = null;
         }
+        if (recordUndo && fromParent && fromIndex >= 0) {
+          setUndoStack((stack) => [...stack, { subtopicId, fromParentId: fromParent.id, fromIndex }]);
+        }
         await fetchCourse();
-      } else {
-        restoreCourse(previous);
-        showMoveMessage(result.message || 'Move failed, nothing was changed.');
+        return true;
       }
+      restoreCourse(previous);
+      showMoveMessage(result.message || 'Move failed, nothing was changed.');
+      return false;
     } finally {
       const minimumSpinnerTime = 300;
       const remainingSpinnerTime = minimumSpinnerTime - (Date.now() - moveStartedAt);
@@ -215,6 +226,18 @@ export default function CourseManager() {
       setMoveBusy(false);
       setMovingSubtopicId(null);
     }
+  };
+
+  // List and graph expect a move function without a return value.
+  const performMoveForViews = async (subtopicId: string, targetParentId: string, targetIndex: number) => {
+    await performMove(subtopicId, targetParentId, targetIndex);
+  };
+
+  const undoLastMove = async () => {
+    const last = undoStack[undoStack.length - 1];
+    if (!last) return;
+    const ok = await performMove(last.subtopicId, last.fromParentId, last.fromIndex, false);
+    if (ok) setUndoStack((stack) => stack.slice(0, -1));
   };
 
   useEffect(() => () => {
@@ -847,10 +870,10 @@ export default function CourseManager() {
 
   return (
     <>
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-4 sm:py-8">
-        <button onClick={() => navigate('/dashboard')} className="flex items-center gap-2 text-gray-400 font-bold text-xs mb-4 hover:text-blue-600 transition-all uppercase"><ChevronLeft size={14} /> Back to Dashboard</button>
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-2 sm:py-4">
+        <button onClick={() => navigate('/dashboard')} className="flex items-center gap-2 text-gray-400 font-bold text-xs mb-2 hover:text-blue-600 transition-all uppercase"><ChevronLeft size={14} /> Back to Dashboard</button>
 
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4 mb-8">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-2 mb-3">
           <div>
             <div className="flex items-center gap-3 mb-1">
               <h1 className="text-3xl font-black text-gray-900 dark:text-white leading-tight">{course.title}</h1>
@@ -866,7 +889,7 @@ export default function CourseManager() {
           <button onClick={async () => { if(window.confirm("Delete?")) { await api.delete(`/courses/${courseId}`); navigate('/dashboard'); } }} className="flex items-center gap-2 px-4 py-2 text-xs font-bold text-red-500 border border-red-100 rounded-xl hover:bg-red-50 transition-all"><Trash2 size={14} /> Delete Course</button>
         </div>
 
-        <div className="bg-gray-100/80 dark:bg-gray-900/50 p-1 rounded-xl flex gap-1 mb-8 border dark:border-gray-800 w-full overflow-x-auto sm:w-fit">
+        <div className="bg-gray-100/80 dark:bg-gray-900/50 p-1 rounded-xl flex gap-1 mb-3 border dark:border-gray-800 w-full overflow-x-auto sm:w-fit">
           {(["overview", "students", "nodes", "statistics", "feedback"] as const).map((t) => (
             <button key={t} onClick={() => setTab(t)} className={`shrink-0 px-6 sm:px-8 py-2 text-xs font-bold rounded-lg transition-all ${tab === t ? "bg-blue-600 text-white shadow-lg shadow-blue-500/30" : "text-gray-400"}`}>{t.toUpperCase()}</button>
           ))}
@@ -879,25 +902,35 @@ export default function CourseManager() {
           {tab === "feedback" && <FeedbackTab feedback={feedback} feedbackError={feedbackError} onRefresh={fetchFeedback} />}
 
           {tab === "nodes" && (
-            <div className="space-y-4 animate-in slide-in-from-bottom-2">
-              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-4">
+            <div className="space-y-2 animate-in slide-in-from-bottom-2">
+              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
                 <div className="flex items-center gap-3">
                   <h2 className="text-sm font-black dark:text-white uppercase tracking-widest">Curriculum Nodes</h2>
                   {/* F-01: Toggle between list editor and professor graph */}
                   <div className="bg-gray-100 dark:bg-gray-900 p-1 rounded-xl flex items-center border dark:border-gray-800">
                     <button
                       onClick={() => setNodesViewMode('list')}
-                      className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all ${nodesViewMode === 'list' ? 'bg-blue-600 text-white shadow-md' : 'text-gray-400 hover:text-gray-600'}`}
+                      className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all ${nodesViewMode === 'list' ? 'bg-green-600 text-white shadow-md' : 'text-gray-400 hover:text-gray-600'}`}
                     >
                       <List size={12} /> List
                     </button>
                     <button
                       onClick={() => setNodesViewMode('graph')}
-                      className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all ${nodesViewMode === 'graph' ? 'bg-blue-600 text-white shadow-md' : 'text-gray-400 hover:text-gray-600'}`}
+                      className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all ${nodesViewMode === 'graph' ? 'bg-green-600 text-white shadow-md' : 'text-gray-400 hover:text-gray-600'}`}
                     >
                       <Network size={12} /> Graph
                     </button>
                   </div>
+                  {SHOW_UNDO && (
+                    <button
+                      onClick={() => void undoLastMove()}
+                      disabled={moveBusy || undoStack.length === 0}
+                      title="Undo the last subtopic move"
+                      className="px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 border border-red-500 bg-red-500/10 text-red-600 dark:text-red-400 hover:bg-red-500/20 disabled:border-gray-300 disabled:text-gray-500 disabled:bg-white disabled:cursor-not-allowed transition-all"
+                    >
+                      <Undo2 size={12} /> Undo move
+                    </button>
+                  )}
                 </div>
                 <button onClick={() => setIsAddingTopic(true)} className="bg-blue-600 text-white px-4 py-2 rounded-xl font-bold text-xs uppercase shadow-md">+ Add Topic</button>
               </div>
@@ -920,13 +953,13 @@ export default function CourseManager() {
                   courseTitle={course?.title || 'Course Manager'}
                   topics={course?.topics || []}
                   onDashboardClick={() => navigate('/dashboard')}
-                  performMove={performMove}
+                  performMove={performMoveForViews}
                   movingSubtopicId={movingSubtopicId}
                 />
               ) : (
                 <>
                   {isAddingTopic && (
-                    <div className="bg-white dark:bg-gray-800 p-6 rounded-3xl border dark:border-gray-700 shadow-sm mb-4 flex gap-2">
+                    <div className="bg-white dark:bg-gray-800 p-6 rounded-3xl border dark:border-gray-700 shadow-sm mb-2 flex gap-2">
                       <input autoFocus className="flex-1 px-3 py-2 text-sm rounded-lg border dark:bg-gray-900 outline-none dark:text-white" placeholder="New Topic Name..." value={newTopicForm.name} onChange={(e) => setNewTopicForm((prev) => ({ ...prev, name: e.target.value }))} />
                       <div className="space-y-2">
                         <p className="text-[10px] font-black uppercase tracking-widest text-gray-400">Wikidata</p>
@@ -992,7 +1025,7 @@ export default function CourseManager() {
                       suggestErrorTopic={suggestErrorTopic}
                       handleTopicDrop={handleTopicDrop}
                       handleSubtopicDrop={handleSubtopicDrop}
-                      performMove={performMove}
+                      performMove={performMoveForViews}
                       draggingSubtopicId={draggingSubtopicId}
                       setDraggingSubtopicId={setDraggingSubtopicId}
                       prereqBusy={prereqBusy}

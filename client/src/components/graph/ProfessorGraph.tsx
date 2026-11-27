@@ -91,7 +91,6 @@ function prereqArrowPath(
 
 export default function ProfessorGraph({
   courseId,
-  courseTitle,
   topics,
   onDashboardClick,
   performMove,
@@ -108,7 +107,27 @@ export default function ProfessorGraph({
     });
   };
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
-  const [expandedMap, setExpandedMap] = useState<Record<string, boolean>>({});
+  // Open/closed main topics, kept per course in sessionStorage so it survives page changes.
+  const expandedKey = `profGraphExpanded:${courseId}`;
+  const readExpanded = (key: string): Record<string, boolean> => {
+    try {
+      return JSON.parse(sessionStorage.getItem(key) || '{}');
+    } catch {
+      return {};
+    }
+  };
+  const [expandedMap, setExpandedMap] = useState<Record<string, boolean>>(() => readExpanded(expandedKey));
+  const toggleExpanded = (id: string) => {
+    setExpandedMap((prev) => {
+      const next = { ...prev, [id]: !(prev[id] ?? false) };
+      try {
+        sessionStorage.setItem(expandedKey, JSON.stringify(next));
+      } catch {
+        // storage unavailable: state still works for this visit
+      }
+      return next;
+    });
+  };
   const [dragPreview, setDragPreview] = useState<DragPreview | null>(null);
   const dragGestureRef = useRef<DragGesture | null>(null);
   const suppressNextClickRef = useRef(false);
@@ -133,13 +152,10 @@ export default function ProfessorGraph({
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
+  // Reload saved open/closed state when switching to another course.
   useEffect(() => {
-    const initialMap: Record<string, boolean> = {};
-    topics.forEach((t) => {
-      initialMap[t.id] = true;
-    });
-    setExpandedMap(initialMap);
-  }, [topics]);
+    setExpandedMap(readExpanded(expandedKey));
+  }, [expandedKey]);
 
   const isSm = rawWidth < 640;
   const xPadding = isSm ? 20 : 50;
@@ -160,7 +176,7 @@ export default function ProfessorGraph({
       listIndex: currentIndex++,
     });
 
-    const isExpanded = expandedMap[topic.id] ?? true;
+    const isExpanded = expandedMap[topic.id] ?? false;
     if (isExpanded && Array.isArray(topic.subtopics)) {
       topic.subtopics.forEach((sub: any, sIdx: number) => {
        {
@@ -199,7 +215,7 @@ export default function ProfessorGraph({
       index: node.isMain ? -1 : node.subtopicIndex,
       x: point.px,
       y: point.py,
-      collapsed: node.isMain && !(expandedMap[node.id] ?? true),
+      collapsed: node.isMain && !(expandedMap[node.id] ?? false),
       flowIndex: node.listIndex,
       subtopicCount: topics.find((topic) => topic.id === topicId)?.subtopics?.length ?? 0,
     }];
@@ -391,7 +407,7 @@ export default function ProfessorGraph({
       } else if (modalMode === 'edit-topic' && activeTarget) {
         await api.put(`/topics/${activeTarget.id}`, { name: formName, description: formDesc });
       } else if (modalMode === 'create-sub' && formParentId) {
-        await api.post(`/topics/${formParentId}/subtopics`, { name: formName, videoUrl: formVideoUrl, articleUrl: formArticleUrl });
+        await api.post(`/courses/${courseId}/topics`, { name: formName, parentTopicId: formParentId, videoUrl: formVideoUrl, articleUrl: formArticleUrl });
       } else if (modalMode === 'edit-sub' || modalMode === 'reglue') {
         if (activeTarget) {
           await api.put(`/subtopics/${activeTarget.id}`, { 
@@ -451,6 +467,7 @@ export default function ProfessorGraph({
           text-transform: uppercase;
         }
         .retro-node-main {
+          border-width: 4px;
           border-color: #3A9E3F;
           color: #3A9E3F;
           box-shadow: 0 0 10px #3A9E3F, inset 0 0 5px #3A9E3F;
@@ -492,6 +509,7 @@ export default function ProfessorGraph({
           >
             <Plus size={14} /> <span>Add Topic</span>
           </button>
+          <p className="hidden md:block text-xs text-gray-400 uppercase tracking-wider">Click main nodes to expand/collapse subtopics • Hover nodes for quick actions</p>
         </div>
 
         <button
@@ -513,13 +531,6 @@ export default function ProfessorGraph({
       </div>
 
       <main className="pb-16 flex flex-col items-center pt-3 w-full overflow-hidden">
-        <div className="mb-2 text-center pointer-events-none px-4 w-full max-w-4xl mx-auto">
-          <h1 className="text-lg sm:text-2xl font-bold tracking-widest drop-shadow-[0_0_6px_rgba(58,158,63,0.8)] uppercase" style={{ color: "var(--cn-text)" }}>
-            {courseTitle}
-          </h1>
-          <p className="text-xs text-gray-400 mt-1 uppercase tracking-wider">Click main nodes to expand/collapse subtopics • Hover nodes for quick actions</p>
-        </div>
-
         <div className="w-full overflow-auto pb-10">
           <div className="relative shrink-0 mx-auto" style={{ width: containerWidth, height: containerHeight }}>
             <svg className="absolute inset-0 pointer-events-none z-10" width="100%" height="100%">
@@ -582,7 +593,7 @@ export default function ProfessorGraph({
             {flatNodes.map((node) => {
               const pt = coordsMap[node.id];
               if (!pt) return null;
-              const isCollapsedTopic = node.isMain && !(expandedMap[node.id] ?? true);
+              const isCollapsedTopic = node.isMain && !(expandedMap[node.id] ?? false);
               const hiddenWarnings = isCollapsedTopic
                 ? (node.subtopics || []).reduce((n: number, s: any) => n + (warningCounts.get(s.id) || 0), 0)
                 : 0;
@@ -615,13 +626,14 @@ export default function ProfessorGraph({
                   title={node.name}
                   lit={true}
                   isHighlighted={isHighlighted}
+                  showTitleInside
                   onClick={() => {
                     if (suppressNextClickRef.current) {
                       suppressNextClickRef.current = false;
                       return;
                     }
                     if (node.isMain) {
-                      setExpandedMap((prev) => ({ ...prev, [node.id]: !(prev[node.id] ?? true) }));
+                      toggleExpanded(node.id);
                     }
                     setHighlightedId(node.id);
                   }}

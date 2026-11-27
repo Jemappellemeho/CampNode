@@ -90,9 +90,9 @@ export default function TopicCard({ topic, i, course, editingNameId, editingName
       onDrop={(e) => {
         handleTopicDrop(e.dataTransfer.getData('topicId'), topic.id);
       }}
-      className="bg-white dark:bg-gray-800 p-6 rounded-3xl border dark:border-gray-700 shadow-sm mb-4 group transition-all"
+      className={`bg-white dark:bg-gray-800 px-6 ${topicCollapsed ? 'py-2' : 'py-6'} rounded-3xl border dark:border-gray-700 shadow-sm mb-4 group transition-all`}
     >
-      <div className="flex items-center justify-between mb-4 font-bold">
+      <div className={`flex items-center justify-between ${topicCollapsed ? 'mb-0' : 'mb-4'} font-bold`}>
         <div className="flex items-center gap-3 w-full">
           <GripVertical size={16} className="text-gray-300 cursor-grab group-hover:text-gray-500" />
           {editingNameId === topic.id ? (
@@ -220,7 +220,7 @@ export default function TopicCard({ topic, i, course, editingNameId, editingName
                                   </div>
                                 )}
                                 {sub.aiSuggested && <span className="text-[9px] font-black text-red-500 uppercase flex items-center gap-1 mt-1"><Sparkles size={10} /> AI Suggestion</span>}
-                                {renderResourceOverview(sub)}
+                                {editingSubId === sub.id && renderResourceOverview(sub)}
                                 {renderQuizOverview(sub)}
                               </div>
                               <button onClick={() => {
