@@ -3,8 +3,9 @@ import { useEffect, useState, useCallback, useRef } from 'react';
 import ProfessorGraph from '../components/graph/ProfessorGraph';
 import { useParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
-import { Trash2, ChevronLeft, Globe, Lock, List, Network } from 'lucide-react';
+import { Trash2, ChevronLeft, Globe, Lock, List, Network, Undo2 } from 'lucide-react';
 import { api } from '../utils/api';
+import { moveSubtopic } from '../utils/moveSubtopic';
 import GuideOverlay from '../components/GuideOverlay';
 import { hasSeenGuide, markGuideSeen } from '../utils/guideSession';
 import WikidataSearchField from './courseManager/WikidataSearchField';
@@ -12,8 +13,7 @@ import TopicCard from './courseManager/TopicCard';
 import QuizEditorModal, { getEmptyQuestion } from './courseManager/QuizEditorModal';
 import CourseStatisticsTab from './courseManager/CourseStatisticsTab';
 import { findViolations } from '../utils/prerequisiteViolations';
-import { planSubtopicMove, applyMoveResult } from '../utils/subtopicMove';
-import { SHOW_LIST_WARNINGS } from './courseManager/courseManagerConstants';
+import { SHOW_LIST_WARNINGS, SHOW_UNDO } from './courseManager/courseManagerConstants';
 import {
   OverviewTab,
   StudentsTab,
@@ -27,6 +27,16 @@ export default function CourseManager() {
   // F-01: Toggle between list editor and professor prerequisite graph
   const [nodesViewMode, setNodesViewMode] = useState<'list' | 'graph'>('list');
   const [reorderError, setReorderError] = useState('');
+  const [moveBusy, setMoveBusy] = useState(false);
+  const [moveMessage, setMoveMessage] = useState<string | null>(null);
+  const [movingSubtopicId, setMovingSubtopicId] = useState<string | null>(null);
+  const [draggingSubtopicId, setDraggingSubtopicId] = useState<string | null>(null);
+  // Successful moves of this session, newest last: where each subtopic came from.
+  const [undoStack, setUndoStack] = useState<{ subtopicId: string; fromParentId: string; fromIndex: number }[]>([]);
+  const [prereqBusy, setPrereqBusy] = useState(false);
+  const moveBusyRef = useRef(false);
+  const moveMessageTimerRef = useRef<number | null>(null);
+  const prereqBusyRef = useRef(false);
 
   const [course, setCourse] = useState<any>(null);
   const [user] = useState<any>(() => {
@@ -107,6 +117,134 @@ export default function CourseManager() {
       setLoading(false);
     }
   }, [courseId]);
+
+  const moveSubtopicLocal = (
+    subtopicId: string,
+    targetParentId: string,
+    targetIndex: number
+  ) => {
+    if (!course?.topics) return course;
+
+    const sourceParent = course.topics.find((topic: any) =>
+      topic.subtopics?.some((subtopic: any) => subtopic.id === subtopicId)
+    );
+    const targetParent = course.topics.find((topic: any) => topic.id === targetParentId);
+    if (!sourceParent || !targetParent) return course;
+
+    const movedSubtopic = sourceParent.subtopics.find(
+      (subtopic: any) => subtopic.id === subtopicId
+    );
+    const sourceSubtopics = sourceParent.subtopics.filter(
+      (subtopic: any) => subtopic.id !== subtopicId
+    );
+    const targetSubtopics = sourceParent.id === targetParentId
+      ? [...sourceSubtopics]
+      : [...(targetParent.subtopics || [])];
+    targetSubtopics.splice(targetIndex, 0, {
+      ...movedSubtopic,
+      parentTopicId: targetParentId,
+    });
+
+    const renumber = (subtopics: any[]) =>
+      subtopics.map((subtopic, order) => ({ ...subtopic, order }));
+
+    const nextCourse = {
+      ...course,
+      topics: course.topics.map((topic: any) => {
+        if (topic.id === sourceParent.id && topic.id === targetParentId) {
+          return { ...topic, subtopics: renumber(targetSubtopics) };
+        }
+        if (topic.id === sourceParent.id) {
+          return { ...topic, subtopics: renumber(sourceSubtopics) };
+        }
+        if (topic.id === targetParentId) {
+          return { ...topic, subtopics: renumber(targetSubtopics) };
+        }
+        return topic;
+      }),
+    };
+
+    setCourse(nextCourse);
+    return course;
+  };
+
+  const restoreCourse = (previous: any) => {
+    setCourse(previous);
+  };
+
+  const showMoveMessage = (message: string) => {
+    setMoveMessage(message);
+    if (moveMessageTimerRef.current !== null) {
+      window.clearTimeout(moveMessageTimerRef.current);
+    }
+    moveMessageTimerRef.current = window.setTimeout(() => {
+      setMoveMessage(null);
+      moveMessageTimerRef.current = null;
+    }, 4000);
+  };
+
+  const performMove = async (
+    subtopicId: string,
+    targetParentId: string,
+    targetIndex: number,
+    recordUndo = true
+  ): Promise<boolean> => {
+    if (moveBusy || moveBusyRef.current) return false;
+    moveBusyRef.current = true;
+    const moveStartedAt = Date.now();
+    setMoveBusy(true);
+    setMovingSubtopicId(subtopicId);
+    const fromParent = course?.topics?.find((topic: any) =>
+      topic.subtopics?.some((subtopic: any) => subtopic.id === subtopicId)
+    );
+    const fromIndex = fromParent?.subtopics?.findIndex((subtopic: any) => subtopic.id === subtopicId) ?? -1;
+    try {
+      const previous = moveSubtopicLocal(subtopicId, targetParentId, targetIndex);
+      const result = await moveSubtopic(courseId || '', subtopicId, targetParentId, targetIndex);
+      if (result.ok) {
+        setMoveMessage(null);
+        if (moveMessageTimerRef.current !== null) {
+          window.clearTimeout(moveMessageTimerRef.current);
+          moveMessageTimerRef.current = null;
+        }
+        if (recordUndo && fromParent && fromIndex >= 0) {
+          setUndoStack((stack) => [...stack, { subtopicId, fromParentId: fromParent.id, fromIndex }]);
+        }
+        await fetchCourse();
+        return true;
+      }
+      restoreCourse(previous);
+      showMoveMessage(result.message || 'Move failed, nothing was changed.');
+      return false;
+    } finally {
+      const minimumSpinnerTime = 300;
+      const remainingSpinnerTime = minimumSpinnerTime - (Date.now() - moveStartedAt);
+      if (remainingSpinnerTime > 0) {
+        await new Promise((resolve) => window.setTimeout(resolve, remainingSpinnerTime));
+      }
+      moveBusyRef.current = false;
+      setMoveBusy(false);
+      setMovingSubtopicId(null);
+    }
+  };
+
+  // List and graph expect a move function without a return value.
+  const performMoveForViews = async (subtopicId: string, targetParentId: string, targetIndex: number) => {
+    await performMove(subtopicId, targetParentId, targetIndex);
+  };
+
+  const undoLastMove = async () => {
+    const last = undoStack[undoStack.length - 1];
+    if (!last) return;
+    const ok = await performMove(last.subtopicId, last.fromParentId, last.fromIndex, false);
+    if (ok) setUndoStack((stack) => stack.slice(0, -1));
+  };
+
+  useEffect(() => () => {
+    if (moveMessageTimerRef.current !== null) {
+      window.clearTimeout(moveMessageTimerRef.current);
+    }
+  }, []);
 
   useEffect(() => {
     fetchCourse();
@@ -295,9 +433,7 @@ export default function CourseManager() {
       setPrereqSelection([]);
       return;
     }
-    const current = course.topics
-      .flatMap((t: any) => [t, ...(t.subtopics || [])])
-      .find((t: any) => t.id === editingSubId);
+    const current = course.topics.find((topic: any) => topic.id === editingSubId);
     setPrereqSelection(
       Array.isArray(current?.prerequisites) ? current.prerequisites.map((p: any) => p.id) : []
     );
@@ -312,6 +448,60 @@ export default function CourseManager() {
       console.error('Could not save prerequisites:', e);
     }
     await saveLinks(topicId);
+  };
+
+  const saveSubtopicPrerequisites = async (
+    subtopicId: string,
+    prerequisiteId: string,
+    checked: boolean
+  ) => {
+    if (!course?.topics || prereqBusyRef.current) return;
+    const subtopic = course.topics
+      .flatMap((topic: any) => topic.subtopics || [])
+      .find((item: any) => item.id === subtopicId);
+    if (!subtopic) return;
+
+    const currentIds: string[] = (subtopic.prerequisites || []).map((item: any) => item.id);
+    const nextIds = checked
+      ? [...currentIds, prerequisiteId]
+      : currentIds.filter((id) => id !== prerequisiteId);
+    const previous = course;
+    const prerequisiteById = new Map(
+      course.topics.flatMap((topic: any) => [topic, ...(topic.subtopics || [])])
+        .map((item: any) => [item.id, item] as const)
+    );
+    const nextCourse = {
+      ...course,
+      topics: course.topics.map((topic: any) => ({
+        ...topic,
+        subtopics: (topic.subtopics || []).map((item: any) =>
+          item.id === subtopicId
+            ? {
+                ...item,
+                prerequisites: nextIds
+                  .map((id) => prerequisiteById.get(id))
+                  .filter(Boolean)
+                  .map((item: any) => ({ id: item.id, name: item.name })),
+              }
+            : item
+        ),
+      })),
+    };
+
+    prereqBusyRef.current = true;
+    setPrereqBusy(true);
+    setCourse(nextCourse);
+    try {
+      await api.put(`/topics/${subtopicId}`, { prerequisiteIds: nextIds });
+      await fetchCourse();
+    } catch (error) {
+      restoreCourse(previous);
+      console.error('Could not save prerequisites:', error);
+      showMoveMessage('Saving failed, nothing was changed.');
+    } finally {
+      prereqBusyRef.current = false;
+      setPrereqBusy(false);
+    }
   };
 
   const handleReplacementFile = (file: File | null) => {
@@ -360,55 +550,27 @@ export default function CourseManager() {
     }
   };
 
-  // F-09, F-10, F-11: Drag-drop subtopics inside the same topic OR into another topic.
-  // One drop = one request = one transaction on the server. The optimistic update is
-  // applied first, then replaced by the renumbered lists the server sends back. If the
-  // request fails, nothing was written: we roll the UI back, reload the course and
-  // explain why.
-  const handleSubtopicDrop = async (
+  const handleSubtopicDrop = (
     srcId: string,
     targetId: string,
-    parentTopicId: string,
     targetParentId: string
   ) => {
-    if (!course || !srcId || !parentTopicId || !targetParentId) return;
-    setReorderError('');
+    if (!course || !srcId || !targetId || !targetParentId || srcId === targetId) return;
+    const sourceParent = course.topics.find((topic: any) =>
+      topic.subtopics?.some((subtopic: any) => subtopic.id === srcId)
+    );
+    const targetParent = course.topics.find((topic: any) => topic.id === targetParentId);
+    const targetIndex = targetParent?.subtopics?.findIndex(
+      (subtopic: any) => subtopic.id === targetId
+    );
+    const sourceIndex = sourceParent?.subtopics?.findIndex(
+      (subtopic: any) => subtopic.id === srcId
+    );
+    if (!sourceParent || !targetParent || targetIndex === undefined || targetIndex < 0 || sourceIndex === undefined || sourceIndex < 0) return;
 
-    const plan = planSubtopicMove(course.topics || [], {
-      subtopicId: srcId,
-      sourceParentId: parentTopicId,
-      targetParentId,
-      dropTargetId: targetId,
-    });
-    if (!plan) return;
-
-    const previousTopics = course.topics;
-    setCourse((prev: any) => (prev ? { ...prev, topics: plan.topics } : prev));
-
-    try {
-      const res = await api.put(`/courses/${courseId}/topics/${srcId}/move`, {
-        targetParentId,
-        targetIndex: plan.targetIndex,
-      });
-      const reconciled = applyMoveResult(plan.topics, res.data);
-      if (reconciled) {
-        setCourse((prev: any) => (prev ? { ...prev, topics: reconciled } : prev));
-      } else {
-        // The server order did not line up with what we hold: take its version instead.
-        fetchCourse();
-      }
-    } catch (err: any) {
-      console.error('Subtopic move failed:', err);
-      const reason = err?.response?.data?.error;
-      setReorderError(
-        reason
-          ? `Could not move subtopic: ${reason}`
-          : 'Could not move subtopic. Restoring the saved course structure.'
-      );
-      // The move was all-or-nothing, so the pre-drop state is still the saved one.
-      setCourse((prev: any) => (prev ? { ...prev, topics: previousTopics } : prev));
-      fetchCourse();
-    }
+    const finalIndex = targetIndex -
+      (sourceParent.id === targetParent.id && sourceIndex < targetIndex ? 1 : 0);
+    void performMove(srcId, targetParentId, finalIndex);
   };
 
   const startEditingName = (id: string, currentName: string) => {
@@ -708,10 +870,10 @@ export default function CourseManager() {
 
   return (
     <>
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-4 sm:py-8">
-        <button onClick={() => navigate('/dashboard')} className="flex items-center gap-2 text-gray-400 font-bold text-xs mb-4 hover:text-blue-600 transition-all uppercase"><ChevronLeft size={14} /> Back to Dashboard</button>
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-2 sm:py-4">
+        <button onClick={() => navigate('/dashboard')} className="flex items-center gap-2 text-gray-400 font-bold text-xs mb-2 hover:text-blue-600 transition-all uppercase"><ChevronLeft size={14} /> Back to Dashboard</button>
 
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4 mb-8">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-2 mb-3">
           <div>
             <div className="flex items-center gap-3 mb-1">
               <h1 className="text-3xl font-black text-gray-900 dark:text-white leading-tight">{course.title}</h1>
@@ -727,7 +889,7 @@ export default function CourseManager() {
           <button onClick={async () => { if(window.confirm("Delete?")) { await api.delete(`/courses/${courseId}`); navigate('/dashboard'); } }} className="flex items-center gap-2 px-4 py-2 text-xs font-bold text-red-500 border border-red-100 rounded-xl hover:bg-red-50 transition-all"><Trash2 size={14} /> Delete Course</button>
         </div>
 
-        <div className="bg-gray-100/80 dark:bg-gray-900/50 p-1 rounded-xl flex gap-1 mb-8 border dark:border-gray-800 w-full overflow-x-auto sm:w-fit">
+        <div className="bg-gray-100/80 dark:bg-gray-900/50 p-1 rounded-xl flex gap-1 mb-3 border dark:border-gray-800 w-full overflow-x-auto sm:w-fit">
           {(["overview", "students", "nodes", "statistics", "feedback"] as const).map((t) => (
             <button key={t} onClick={() => setTab(t)} className={`shrink-0 px-6 sm:px-8 py-2 text-xs font-bold rounded-lg transition-all ${tab === t ? "bg-blue-600 text-white shadow-lg shadow-blue-500/30" : "text-gray-400"}`}>{t.toUpperCase()}</button>
           ))}
@@ -740,28 +902,44 @@ export default function CourseManager() {
           {tab === "feedback" && <FeedbackTab feedback={feedback} feedbackError={feedbackError} onRefresh={fetchFeedback} />}
 
           {tab === "nodes" && (
-            <div className="space-y-4 animate-in slide-in-from-bottom-2">
-              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-4">
+            <div className="space-y-2 animate-in slide-in-from-bottom-2">
+              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
                 <div className="flex items-center gap-3">
                   <h2 className="text-sm font-black dark:text-white uppercase tracking-widest">Curriculum Nodes</h2>
                   {/* F-01: Toggle between list editor and professor graph */}
                   <div className="bg-gray-100 dark:bg-gray-900 p-1 rounded-xl flex items-center border dark:border-gray-800">
                     <button
                       onClick={() => setNodesViewMode('list')}
-                      className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all ${nodesViewMode === 'list' ? 'bg-blue-600 text-white shadow-md' : 'text-gray-400 hover:text-gray-600'}`}
+                      className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all ${nodesViewMode === 'list' ? 'bg-green-600 text-white shadow-md' : 'text-gray-400 hover:text-gray-600'}`}
                     >
                       <List size={12} /> List
                     </button>
                     <button
                       onClick={() => setNodesViewMode('graph')}
-                      className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all ${nodesViewMode === 'graph' ? 'bg-blue-600 text-white shadow-md' : 'text-gray-400 hover:text-gray-600'}`}
+                      className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all ${nodesViewMode === 'graph' ? 'bg-green-600 text-white shadow-md' : 'text-gray-400 hover:text-gray-600'}`}
                     >
                       <Network size={12} /> Graph
                     </button>
                   </div>
+                  {SHOW_UNDO && (
+                    <button
+                      onClick={() => void undoLastMove()}
+                      disabled={moveBusy || undoStack.length === 0}
+                      title="Undo the last subtopic move"
+                      className="px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 border border-red-500 bg-red-500/10 text-red-600 dark:text-red-400 hover:bg-red-500/20 disabled:border-gray-300 disabled:text-gray-500 disabled:bg-white disabled:cursor-not-allowed transition-all"
+                    >
+                      <Undo2 size={12} /> Undo move
+                    </button>
+                  )}
                 </div>
                 <button onClick={() => setIsAddingTopic(true)} className="bg-blue-600 text-white px-4 py-2 rounded-xl font-bold text-xs uppercase shadow-md">+ Add Topic</button>
               </div>
+
+              {moveMessage && (
+                <div className="p-3 rounded-xl bg-amber-100 border border-amber-300 text-amber-800 text-xs font-bold">
+                  {moveMessage}
+                </div>
+              )}
 
               {reorderError && (
                 <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-700 text-xs font-bold">
@@ -775,11 +953,13 @@ export default function CourseManager() {
                   courseTitle={course?.title || 'Course Manager'}
                   topics={course?.topics || []}
                   onDashboardClick={() => navigate('/dashboard')}
+                  performMove={performMoveForViews}
+                  movingSubtopicId={movingSubtopicId}
                 />
               ) : (
                 <>
                   {isAddingTopic && (
-                    <div className="bg-white dark:bg-gray-800 p-6 rounded-3xl border dark:border-gray-700 shadow-sm mb-4 flex gap-2">
+                    <div className="bg-white dark:bg-gray-800 p-6 rounded-3xl border dark:border-gray-700 shadow-sm mb-2 flex gap-2">
                       <input autoFocus className="flex-1 px-3 py-2 text-sm rounded-lg border dark:bg-gray-900 outline-none dark:text-white" placeholder="New Topic Name..." value={newTopicForm.name} onChange={(e) => setNewTopicForm((prev) => ({ ...prev, name: e.target.value }))} />
                       <div className="space-y-2">
                         <p className="text-[10px] font-black uppercase tracking-widest text-gray-400">Wikidata</p>
@@ -845,8 +1025,14 @@ export default function CourseManager() {
                       suggestErrorTopic={suggestErrorTopic}
                       handleTopicDrop={handleTopicDrop}
                       handleSubtopicDrop={handleSubtopicDrop}
+                      performMove={performMoveForViews}
+                      draggingSubtopicId={draggingSubtopicId}
+                      setDraggingSubtopicId={setDraggingSubtopicId}
+                      prereqBusy={prereqBusy}
+                      onPrerequisiteToggle={saveSubtopicPrerequisites}
                       handleReplacementFile={handleReplacementFile}
                       saveTopicSettings={saveTopicSettings}
+                      saveSubtopicLinks={saveLinks}
                       clearAttachedPdf={clearAttachedPdf}
                       renderQuizOverview={renderQuizOverview}
                       renderResourceOverview={renderResourceOverview}

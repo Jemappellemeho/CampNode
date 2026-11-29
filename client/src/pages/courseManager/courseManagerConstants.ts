@@ -5,3 +5,5 @@ export const PARTIAL_CREDIT_ON_LABEL = 'Partial answer gives 0.5';
 export const PARTIAL_CREDIT_OFF_LABEL = 'Only fully correct gives credit';
 export const PARTIAL_CREDIT_THRESHOLD_LABEL = 'Minimum correct parts for 0.5';
 export const SHOW_LIST_WARNINGS = true;
+// Undo button for subtopic moves (list + graph). Keep false during the pilot.
+export const SHOW_UNDO = true;
