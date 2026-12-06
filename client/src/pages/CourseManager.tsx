@@ -3,7 +3,7 @@ import { useEffect, useState, useCallback, useRef } from 'react';
 import ProfessorGraph from '../components/graph/ProfessorGraph';
 import { useParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
-import { Trash2, ChevronLeft, Globe, Lock, List, Network, Undo2 } from 'lucide-react';
+import { Trash2, ChevronLeft, Globe, Lock, List, Network, Undo2, Maximize2, Minimize2 } from 'lucide-react';
 import { api } from '../utils/api';
 import { moveSubtopic } from '../utils/moveSubtopic';
 import GuideOverlay from '../components/GuideOverlay';
@@ -37,6 +37,72 @@ export default function CourseManager() {
   const moveBusyRef = useRef(false);
   const moveMessageTimerRef = useRef<number | null>(null);
   const prereqBusyRef = useRef(false);
+
+  // List view full screen: same behaviour as the graph (browser full screen, Esc closes, state kept).
+  const [isListFullscreen, setIsListFullscreen] = useState(false);
+  const listRootRef = useRef<HTMLDivElement>(null);
+  const openListFullscreen = () => {
+    setIsListFullscreen(true);
+    listRootRef.current?.requestFullscreen?.().catch(() => {});
+  };
+  const closeListFullscreen = () => {
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    setIsListFullscreen(false);
+  };
+  useEffect(() => {
+    const onFullscreenChange = () => {
+      if (!document.fullscreenElement) setIsListFullscreen(false);
+    };
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    return () => document.removeEventListener('fullscreenchange', onFullscreenChange);
+  }, []);
+  useEffect(() => {
+    if (!isListFullscreen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !draggingSubtopicId) closeListFullscreen();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isListFullscreen, draggingSubtopicId]);
+
+  // List view: the browser ignores the mouse wheel while a subtopic is dragged, so scroll the page
+  // automatically when the pointer is near the top or bottom edge (faster the closer it gets).
+  useEffect(() => {
+    if (!draggingSubtopicId) return;
+    const EDGE = 120;
+    const MAX_SPEED = 20;
+    let pointerY: number | null = null;
+    let frame = 0;
+    const onDragOver = (event: DragEvent) => {
+      pointerY = event.clientY;
+    };
+    // In full screen the list layer scrolls, otherwise the page.
+    const scroller: { scrollBy: (x: number, y: number) => void } =
+      (isListFullscreen && listRootRef.current) || window;
+    const step = () => {
+      if (pointerY !== null) {
+        const height = window.innerHeight;
+        if (pointerY < EDGE) scroller.scrollBy(0, -MAX_SPEED * (1 - pointerY / EDGE));
+        else if (pointerY > height - EDGE) scroller.scrollBy(0, MAX_SPEED * (1 - (height - pointerY) / EDGE));
+      }
+      frame = requestAnimationFrame(step);
+    };
+    // A moved subtopic's old row can disappear before its own "drag end" fires, so clear the drag state on any drop.
+    const onDrop = () => setDraggingSubtopicId(null);
+    document.addEventListener('dragover', onDragOver);
+    window.addEventListener('drop', onDrop, true);
+    frame = requestAnimationFrame(step);
+    return () => {
+      document.removeEventListener('dragover', onDragOver);
+      window.removeEventListener('drop', onDrop, true);
+      cancelAnimationFrame(frame);
+    };
+  }, [draggingSubtopicId, isListFullscreen]);
 
   const [course, setCourse] = useState<any>(null);
   const [user] = useState<any>(() => {
@@ -868,6 +934,30 @@ export default function CourseManager() {
       ])
     : [];
 
+  // Undo button: shown in the header for the list view, and inside the graph's top bar for the graph view.
+  const undoButton = SHOW_UNDO ? (
+                    <button
+                      onClick={() => void undoLastMove()}
+                      disabled={moveBusy || undoStack.length === 0}
+                      title="Undo the last subtopic move"
+                      className="px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 border border-red-500 bg-red-500/10 text-red-600 dark:text-red-400 hover:bg-red-500/20 shadow-[0_0_10px_rgba(239,68,68,0.6)] disabled:opacity-40 disabled:shadow-none disabled:cursor-not-allowed transition-all"
+                    >
+                      <Undo2 size={12} /> Undo move
+                    </button>
+  ) : null;
+
+  // List full screen button: in the header normally, at the top of the list while full screen.
+  const listFullscreenButton = (
+    <button
+      onClick={() => (isListFullscreen ? closeListFullscreen() : openListFullscreen())}
+      title={isListFullscreen ? 'Close full screen (Esc)' : 'Open full screen'}
+      className="flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-black uppercase tracking-wider transition-all border bg-blue-600 border-blue-600 text-white hover:bg-blue-700 shadow-md"
+    >
+      {isListFullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+      <span>{isListFullscreen ? 'Close' : 'Full screen'}</span>
+    </button>
+  );
+
   return (
     <>
       <div className="max-w-5xl mx-auto px-4 sm:px-6 py-2 sm:py-4">
@@ -921,18 +1011,12 @@ export default function CourseManager() {
                       <Network size={12} /> Graph
                     </button>
                   </div>
-                  {SHOW_UNDO && (
-                    <button
-                      onClick={() => void undoLastMove()}
-                      disabled={moveBusy || undoStack.length === 0}
-                      title="Undo the last subtopic move"
-                      className="px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 border border-red-500 bg-red-500/10 text-red-600 dark:text-red-400 hover:bg-red-500/20 disabled:border-gray-300 disabled:text-gray-500 disabled:bg-white disabled:cursor-not-allowed transition-all"
-                    >
-                      <Undo2 size={12} /> Undo move
-                    </button>
-                  )}
                 </div>
-                <button onClick={() => setIsAddingTopic(true)} className="bg-blue-600 text-white px-4 py-2 rounded-xl font-bold text-xs uppercase shadow-md">+ Add Topic</button>
+                <div className="flex items-center gap-2">
+                  {nodesViewMode === 'list' && undoButton}
+                  {nodesViewMode === 'list' && listFullscreenButton}
+                  <button onClick={() => setIsAddingTopic(true)} className="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-xl font-bold text-xs uppercase shadow-md">+ Add Topic</button>
+                </div>
               </div>
 
               {moveMessage && (
@@ -955,6 +1039,7 @@ export default function CourseManager() {
                   onDashboardClick={() => navigate('/dashboard')}
                   performMove={performMoveForViews}
                   movingSubtopicId={movingSubtopicId}
+                  undoButton={undoButton}
                 />
               ) : (
                 <>
@@ -991,6 +1076,18 @@ export default function CourseManager() {
                     </div>
                   )}
 
+                  <div
+                    ref={listRootRef}
+                    className={isListFullscreen ? 'fixed inset-0 z-[100] overflow-y-auto overflow-x-hidden p-6' : ''}
+                    style={isListFullscreen ? { backgroundColor: 'var(--cn-page)' } : undefined}
+                  >
+                  {/* In full screen the page header is hidden, so undo + close sit at the top of the list */}
+                  {isListFullscreen && (
+                    <div className="flex items-center justify-end gap-2 mb-3">
+                      {undoButton}
+                      {listFullscreenButton}
+                    </div>
+                  )}
                   {course.topics?.map((topic: any, i: number) => (
                     <TopicCard
                       key={topic.id}
@@ -1049,6 +1146,7 @@ export default function CourseManager() {
                       warnings={listViolations}
                     />
                   ))}
+                  </div>
                   </>
               )}
             </div>

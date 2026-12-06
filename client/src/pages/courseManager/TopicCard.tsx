@@ -68,6 +68,12 @@ interface TopicCardProps {
 export default function TopicCard({ topic, i, course, editingNameId, editingNameValue, setEditingNameValue, setEditingNameId, saveName, startEditingName, deleteTopic, expandedMainTopics, setExpandedMainTopics, expandedTopics, setExpandedTopics, editingSubId, setEditingSubId, linkData, setLinkData, prereqSelection, setPrereqSelection, addingSubTo, setAddingSubTo, newSubForm, setNewSubForm, newSubWikiQuery, newSubWikiResults, suggestLoadingTopic, suggestionsByTopic, suggestErrorTopic, handleTopicDrop, handleSubtopicDrop, performMove, draggingSubtopicId, setDraggingSubtopicId, prereqBusy, onPrerequisiteToggle, handleReplacementFile, saveTopicSettings, saveSubtopicLinks, clearAttachedPdf, renderQuizOverview, renderResourceOverview, getContentPreviewMeta, openQuizEditor, generateQuizDraft, loadSubtopicSuggestions, acceptSuggestion, addSubtopic, searchWiki, selectWikiResult, setNewSubWikiQuery, setNewSubWikiResults, warnings }: TopicCardProps) {
   const warnedIds = new Set(warnings.map((v) => v.itemId));
   const topicCollapsed = !expandedMainTopics[topic.id];
+  // Like the graph: the more main topics are open, the more compact closed subtopic rows get (font sizes unchanged).
+  const openTopicCount = (course.topics || []).filter((t: any) => expandedMainTopics[t.id]).length;
+  const compactLevel = openTopicCount >= 4 ? 2 : openTopicCount >= 2 ? 1 : 0;
+  const subRowPadding = ['py-2', 'py-1', 'py-0.5'][compactLevel];
+  const subListGap = ['space-y-2', 'space-y-1', 'space-y-1'][compactLevel];
+  const subToggleButtonPadding = ['p-2', 'p-1', 'p-0.5'][compactLevel];
   const topicHasWarning = warnedIds.has(topic.id) || (topicCollapsed && (topic.subtopics || []).some((s: any) => warnedIds.has(s.id)));
   const closedTopicWarningCount = topicCollapsed
     ? warnings.filter((violation) => violation.itemId === topic.id || (topic.subtopics || []).some((sub: any) => sub.id === violation.itemId)).length
@@ -90,9 +96,9 @@ export default function TopicCard({ topic, i, course, editingNameId, editingName
       onDrop={(e) => {
         handleTopicDrop(e.dataTransfer.getData('topicId'), topic.id);
       }}
-      className={`bg-white dark:bg-gray-800 px-6 ${topicCollapsed ? 'py-2' : 'py-6'} rounded-3xl border dark:border-gray-700 shadow-sm mb-4 group transition-all`}
+      className={`bg-white dark:bg-gray-800 px-6 ${topicCollapsed ? 'py-2' : 'pt-2 pb-2'} rounded-3xl border-2 border-[#3A9E3F] shadow-[0_0_8px_rgba(58,158,63,0.35)] mb-2 group transition-all`}
     >
-      <div className={`flex items-center justify-between ${topicCollapsed ? 'mb-0' : 'mb-4'} font-bold`}>
+      <div className={`flex items-center justify-between ${topicCollapsed ? 'mb-0' : 'mb-1'} font-bold`}>
         <div className="flex items-center gap-3 w-full">
           <GripVertical size={16} className="text-gray-300 cursor-grab group-hover:text-gray-500" />
           {editingNameId === topic.id ? (
@@ -125,7 +131,8 @@ export default function TopicCard({ topic, i, course, editingNameId, editingName
 
                   {expandedMainTopics[topic.id] && (
                     <div className="animate-in fade-in slide-in-from-top-2 duration-200">
-                      {renderQuizOverview(topic, { skipTest: true })}
+                      {/* Remove the quiz box's own top margin here only (quiz code unchanged). */}
+                      <div className="[&>div]:mt-0">{renderQuizOverview(topic, { skipTest: true })}</div>
 
                       {topic.content && getContentPreviewMeta(topic) && (
                         <div className="ml-6 mb-6 pl-4 border-l-2 border-gray-100 dark:border-gray-800 relative">
@@ -144,7 +151,7 @@ export default function TopicCard({ topic, i, course, editingNameId, editingName
                         </div>
                       )}
 
-                      <div className="ml-6 mt-3 flex flex-wrap items-center gap-2">
+                      <div className="ml-6 mt-1 flex flex-wrap items-center gap-2">
                         {topic.articleUrl?.includes('/uploads/') && (
                           <button
                             onClick={() => clearAttachedPdf(topic.id)}
@@ -161,7 +168,7 @@ export default function TopicCard({ topic, i, course, editingNameId, editingName
                         <TopicSettingsPanel topic={topic} course={course} linkData={linkData} setLinkData={setLinkData} prereqSelection={prereqSelection} setPrereqSelection={setPrereqSelection} handleReplacementFile={handleReplacementFile} saveTopicSettings={saveTopicSettings} />
                       )}
 
-                      <div className="pl-6 border-l-2 border-gray-100 dark:border-gray-800 space-y-2 ml-6">
+                      <div className={`pl-6 border-l-2 border-gray-100 dark:border-gray-800 ${subListGap} ml-6`}>
                         {draggingSubtopicId && (
                           <div
                             className="h-4 w-full cursor-copy rounded transition-colors hover:bg-blue-100 dark:hover:bg-blue-900/40"
@@ -196,7 +203,7 @@ export default function TopicCard({ topic, i, course, editingNameId, editingName
                                e.stopPropagation();
                                handleSubtopicDrop(e.dataTransfer.getData('subtopicId'), sub.id, topic.id);
                             }}
-                            className={`p-4 rounded-2xl border transition-all ${sub.aiSuggested ? 'border-dashed border-red-500 bg-red-50/30' : 'bg-gray-50/50 dark:bg-gray-900/30 border-transparent'}`}
+                            className={`${editingSubId === sub.id ? 'p-4' : `px-4 ${subRowPadding}`} rounded-2xl border transition-all ${sub.aiSuggested ? 'border-dashed border-red-500 bg-red-50/30' : 'bg-white dark:bg-gray-900/30 border-[#3B82F6] shadow-[0_0_6px_rgba(59,130,246,0.3)]'}`}
                           >
                             <div className="flex items-center gap-3">
                               <GripVertical size={14} className="text-gray-300 cursor-grab hover:text-gray-500 transition-colors" />
@@ -217,6 +224,10 @@ export default function TopicCard({ topic, i, course, editingNameId, editingName
                                     <button onClick={() => startEditingName(sub.id, sub.name)} className="text-gray-400 hover:text-blue-600 transition-colors p-1"><Edit2 size={12} /></button>                                   <button onClick={() => deleteTopic(sub.id)} className="text-gray-400 hover:text-red-500 transition-colors p-1"><Trash2 size={12} /></button>
                                     <button onClick={() => openQuizEditor(sub)} className="text-gray-400 hover:text-purple-600 transition-colors p-1 text-[10px] font-black uppercase">Quiz</button>
                                     <button onClick={() => generateQuizDraft(sub)} className="text-gray-400 hover:text-purple-600 transition-colors p-1 text-[10px] font-black uppercase">AI Quiz</button>
+                                    {/* Saves the resource fields of the open settings panel (prerequisites save on their own). */}
+                                    {editingSubId === sub.id && (
+                                      <button onClick={() => saveSubtopicLinks(sub.id)} className="bg-blue-600 text-white px-4 py-1.5 rounded-lg text-[10px] font-black uppercase shadow-md">Save</button>
+                                    )}
                                   </div>
                                 )}
                                 {sub.aiSuggested && <span className="text-[9px] font-black text-red-500 uppercase flex items-center gap-1 mt-1"><Sparkles size={10} /> AI Suggestion</span>}
@@ -226,11 +237,11 @@ export default function TopicCard({ topic, i, course, editingNameId, editingName
                               <button onClick={() => {
                                 setEditingSubId(editingSubId === sub.id ? null : sub.id);
                                 setLinkData({ video: sub.videoUrl || '', article: sub.articleUrl || '', podcast: sub.podcastUrl || '', sourceUrl: '', file: null });
-                              }} className="text-gray-400 hover:text-blue-600 p-2"><ChevronRight size={16} className={editingSubId === sub.id ? 'rotate-90' : ''}/></button>
+                              }} className={`text-gray-400 hover:text-blue-600 ${editingSubId === sub.id ? 'p-2' : subToggleButtonPadding}`}><ChevronRight size={16} className={editingSubId === sub.id ? 'rotate-90' : ''}/></button>
                             </div>
 
                             {editingSubId === sub.id && (
-                              <SubtopicSettingsPanel sub={sub} course={course} linkData={linkData} setLinkData={setLinkData} prereqBusy={prereqBusy} onPrerequisiteToggle={onPrerequisiteToggle} handleReplacementFile={handleReplacementFile} saveTopicSettings={saveSubtopicLinks} />
+                              <SubtopicSettingsPanel sub={sub} course={course} linkData={linkData} setLinkData={setLinkData} prereqBusy={prereqBusy} onPrerequisiteToggle={onPrerequisiteToggle} handleReplacementFile={handleReplacementFile} />
                             )}
                           </div>
                         ))}
@@ -325,7 +336,7 @@ export default function TopicCard({ topic, i, course, editingNameId, editingName
                             </div>
                           </div>
                         ) : (
-                          <button onClick={() => setAddingSubTo(topic.id)} className="mt-3 inline-flex items-center gap-2 text-xs font-bold text-blue-600 hover:underline uppercase tracking-widest">
+                          <button onClick={() => setAddingSubTo(topic.id)} className="mt-2 inline-flex items-center gap-2 text-xs font-bold text-blue-600 hover:underline uppercase tracking-widest">
                             <Plus size={14} /> Add Subtopic / Links
                           </button>
                         )}

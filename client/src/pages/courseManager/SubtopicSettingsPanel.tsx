@@ -1,4 +1,5 @@
 import { Play, BookOpen, Headphones, Lock, Loader2 } from 'lucide-react';
+import { PREREQ_ONLY_EARLIER } from './courseManagerConstants';
 
 interface SubtopicSettingsPanelProps {
   sub: any;
@@ -7,15 +8,18 @@ interface SubtopicSettingsPanelProps {
   setLinkData: React.Dispatch<React.SetStateAction<{ video: string; article: string; podcast: string; sourceUrl: string; file: File | null }>>;
   prereqBusy: boolean;
   onPrerequisiteToggle: (subtopicId: string, prerequisiteId: string, checked: boolean) => void;
-  handleReplacementFile: (file: File | null) => void;
-  saveTopicSettings: (topicId: string) => void;
-}
+  handleReplacementFile: (file: File | null) => void;}
 
-export default function SubtopicSettingsPanel({ sub, course, linkData, setLinkData, prereqBusy, onPrerequisiteToggle, handleReplacementFile, saveTopicSettings }: SubtopicSettingsPanelProps) {
+export default function SubtopicSettingsPanel({ sub, course, linkData, setLinkData, prereqBusy, onPrerequisiteToggle, handleReplacementFile }: SubtopicSettingsPanelProps) {
   // every other subtopic in the course, labelled with its position (e.g. "2.3 Name")
-  const options = (course.topics || [])
-    .flatMap((t: any, ti: number) => (t.subtopics || []).map((s: any, si: number) => ({ id: s.id, label: `${ti + 1}.${si + 1} ${s.name}` })))
-    .filter((o: any) => o.id !== sub.id);
+  const allOptions = (course.topics || [])
+    .flatMap((t: any, ti: number) => (t.subtopics || []).map((s: any, si: number) => ({ id: s.id, label: `${ti + 1}.${si + 1} ${s.name}` })));
+  // With PREREQ_ONLY_EARLIER: keep subtopics before this one, plus later ones that are already linked (so violations stay visible).
+  const ownIndex = allOptions.findIndex((o: any) => o.id === sub.id);
+  const options = allOptions
+    .filter((o: any, index: number) =>
+      o.id !== sub.id &&
+      (!PREREQ_ONLY_EARLIER || index < ownIndex || (sub.prerequisites || []).some((item: any) => item.id === o.id)));
 
   return (
                               <div className="mt-4 pt-4 border-t space-y-3 animate-in fade-in">
@@ -70,11 +74,6 @@ export default function SubtopicSettingsPanel({ sub, course, linkData, setLinkDa
                                       <span className="text-[10px] text-gray-400">Add more subtopics to set prerequisites.</span>
                                     )}
                                   </div>
-                                </div>
-
-                                <div className="flex justify-end mt-2">
-                                  <button onClick={() => saveTopicSettings(sub.id)} className="bg-blue-600 text-white px-4 py-1.5 rounded-lg text-[10px] font-black uppercase shadow-md">Save</button>
-                                </div>
-                              </div>
+                                </div>                              </div>
   );
 }
