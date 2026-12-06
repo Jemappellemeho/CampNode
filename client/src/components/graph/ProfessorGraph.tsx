@@ -1,8 +1,8 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, type ReactNode } from 'react';
 import { findViolations, violationText } from '../../utils/prerequisiteViolations';
 import { computeRetroGridLayout } from '../../utils/retroGridLayout';
 import RetroNode from '../RetroNode';
-import { Eye, EyeOff, ChevronLeft, Plus, Edit3, Trash2, Link2, X, ArrowRightLeft, Loader2 } from 'lucide-react';
+import { Eye, EyeOff, ChevronLeft, Plus, Edit3, Trash2, Link2, X, ArrowRightLeft, Loader2, Maximize2, Minimize2 } from 'lucide-react';
 import { api } from '../../utils/api';
 import { getGraphDropSlots, type GraphDropNode, type GraphDropSlot } from './graphDropSlots';
 
@@ -17,6 +17,8 @@ interface ProfessorGraphProps {
     targetIndex: number
   ) => Promise<void>;
   movingSubtopicId: string | null;
+  // Undo button from CourseManager, shown next to the Prerequisites switch.
+  undoButton?: ReactNode;
   onRefreshCourse?: () => void;
 }
 
@@ -96,6 +98,7 @@ export default function ProfessorGraph({
   performMove,
   movingSubtopicId,
   onRefreshCourse,
+  undoButton,
 }: ProfessorGraphProps) {
   const [showPrerequisites, setShowPrerequisites] = useState(false);
   const [shownPrereqNodes, setShownPrereqNodes] = useState<Set<string>>(new Set());
@@ -145,6 +148,28 @@ export default function ProfessorGraph({
 
   const getRawWidth = () => document.documentElement.clientWidth || window.innerWidth;
   const [rawWidth, setRawWidth] = useState(getRawWidth());
+  // Full-screen view: the same graph shown as a layer over the whole page, so its state stays when closed.
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  // Also ask the browser for real full screen (no tabs or address bar). If it refuses, the page-wide layer still works.
+  const openFullscreen = () => {
+    setIsFullscreen(true);
+    rootRef.current?.requestFullscreen?.().catch(() => {});
+  };
+  const closeFullscreen = () => {
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    setIsFullscreen(false);
+  };
+
+  // The browser leaves full screen on its own when Esc is pressed: close the layer too.
+  useEffect(() => {
+    const onFullscreenChange = () => {
+      if (!document.fullscreenElement) setIsFullscreen(false);
+    };
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    return () => document.removeEventListener('fullscreenchange', onFullscreenChange);
+  }, []);
 
   useEffect(() => {
     const onResize = () => setRawWidth(getRawWidth());
@@ -160,8 +185,14 @@ export default function ProfessorGraph({
   const isSm = rawWidth < 640;
   const xPadding = isSm ? 20 : 50;
   const availableWidth = rawWidth - xPadding * 2;
-  const idealCellWidth = isSm ? 150 : 200;
-  const cols = Math.min(6, Math.max(isSm ? 2 : 1, Math.floor(availableWidth / idealCellWidth)));
+  // Shrink step by step as main topics are opened: 5% per open topic, never below 75% so titles stay readable.
+  // Smaller nodes -> narrower cells -> more columns per row (up to 8), so less scrolling.
+  const openTopicCount = topics.filter((topic) => expandedMap[topic.id] ?? false).length;
+  const nodeScale = Math.max(0.75, 1 - 0.05 * openTopicCount);
+  const nodeSize = Math.round((isSm ? 70 : 100) * nodeScale);
+  const maxCols = Math.min(8, Math.round(6 / nodeScale));
+  const idealCellWidth = (isSm ? 150 : 200) * nodeScale;
+  const cols = Math.min(maxCols, Math.max(isSm ? 2 : 1, Math.floor(availableWidth / idealCellWidth)));
 
   const flatNodes: any[] = [];
 
@@ -202,7 +233,7 @@ export default function ProfessorGraph({
     coreNodeSize,
     containerWidth,
     containerHeight,
-  } = computeRetroGridLayout(flatNodes, [], cols, availableWidth, xPadding, isSm);
+  } = computeRetroGridLayout(flatNodes, [], cols, availableWidth, xPadding, isSm, nodeSize);
 
   const visibleFlowNodes: GraphDropNode[] = flatNodes.flatMap((node) => {
     const point = coordsMap[node.id];
@@ -331,6 +362,24 @@ export default function ProfessorGraph({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
+  // While full screen: stop the page behind from scrolling, and let Esc close it (not during a drag or an open form).
+  useEffect(() => {
+    if (!isFullscreen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || isModalOpen) return;
+      const gesture = dragGestureRef.current;
+      if (gesture?.started && !gesture.cancelled) return;
+      closeFullscreen();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isFullscreen, isModalOpen]);
+
   // A link is wrong if its prerequisite is not earlier than the item that needs it
   const violations = findViolations(topics);
   const flaggedEdges = new Set(violations.map((v) => `${v.prerequisiteId}->${v.itemId}`));
@@ -442,14 +491,15 @@ export default function ProfessorGraph({
   };
 
   return (
-    <div 
-      className="min-h-screen font-sans relative" 
-      style={{ 
-        backgroundColor: 'var(--cn-page)', 
-        backgroundImage: 'linear-gradient(var(--cn-border) 1px, transparent 1px), linear-gradient(90deg, var(--cn-border) 1px, transparent 1px)', 
+    <div
+      ref={rootRef}
+      className={isFullscreen ? "fixed inset-0 z-[100] overflow-y-auto overflow-x-hidden font-sans" : "min-h-screen font-sans relative"}
+      style={{
+        backgroundColor: 'var(--cn-page)',
+        backgroundImage: 'linear-gradient(var(--cn-border) 1px, transparent 1px), linear-gradient(90deg, var(--cn-border) 1px, transparent 1px)',
         backgroundSize: '40px 40px',
-        width: rawWidth >= 768 ? `${rawWidth}px` : '100%',
-        marginLeft: rawWidth >= 768 ? `calc(50% - ${rawWidth / 2}px)` : '0',
+        width: isFullscreen ? '100%' : rawWidth >= 768 ? `${rawWidth}px` : '100%',
+        marginLeft: isFullscreen ? '0' : rawWidth >= 768 ? `calc(50% - ${rawWidth / 2}px)` : '0',
       }}
     >
       <style>{`
@@ -512,6 +562,16 @@ export default function ProfessorGraph({
           <p className="hidden md:block text-xs text-gray-400 uppercase tracking-wider">Click main nodes to expand/collapse subtopics • Hover nodes for quick actions</p>
         </div>
 
+        <div className="flex items-center gap-2">
+        {undoButton}
+        <button
+          onClick={() => (isFullscreen ? closeFullscreen() : openFullscreen())}
+          title={isFullscreen ? 'Close full screen (Esc)' : 'Open full screen'}
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-black uppercase tracking-wider transition-all border bg-blue-600 border-blue-600 text-white hover:bg-blue-700 shadow-md"
+        >
+          {isFullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+          <span>{isFullscreen ? 'Close' : 'Full screen'}</span>
+        </button>
         <button
           onClick={() => setShowPrerequisites(!showPrerequisites)}
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-black uppercase tracking-wider transition-all border ${
@@ -528,6 +588,7 @@ export default function ProfessorGraph({
             </span>
           )}
         </button>
+        </div>
       </div>
 
       <main className="pb-16 flex flex-col items-center pt-3 w-full overflow-hidden">

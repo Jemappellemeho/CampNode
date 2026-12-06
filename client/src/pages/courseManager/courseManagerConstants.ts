@@ -7,3 +7,5 @@ export const PARTIAL_CREDIT_THRESHOLD_LABEL = 'Minimum correct parts for 0.5';
 export const SHOW_LIST_WARNINGS = true;
 // Undo button for subtopic moves (list + graph). Keep false during the pilot.
 export const SHOW_UNDO = true;
+// Subtopic prerequisite buttons: true = only subtopics that come earlier (plus links that already exist), false = all.
+export const PREREQ_ONLY_EARLIER = true;
