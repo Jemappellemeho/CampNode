@@ -757,16 +757,18 @@ export default function ProfessorGraph({
                         <Link2 size={13} />
                       </button>
                     )}
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        togglePrereqNode(node.id);
-                      }}
-                      className={`p-0.5 ${shownPrereqNodes.has(node.id) ? 'bg-blue-600 text-white rounded' : 'text-blue-400 hover:text-white'}`}
-                      title="Show prerequisite arrows"
-                    >
-                      <ArrowRightLeft size={13} />
-                    </button>
+                    {showPrerequisites && (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          togglePrereqNode(node.id);
+                        }}
+                        className={`p-0.5 ${shownPrereqNodes.has(node.id) ? 'bg-blue-600 text-white rounded' : 'text-blue-400 hover:text-white'}`}
+                        title="Show prerequisite arrows"
+                      >
+                        <ArrowRightLeft size={13} />
+                      </button>
+                    )}
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
