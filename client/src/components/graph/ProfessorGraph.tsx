@@ -324,12 +324,21 @@ export default function ProfessorGraph({
                   }}
                 >
                   {hasWarnings && (
-                    <span
-                      className="absolute -top-1.5 -right-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-amber-500 text-[11px] font-black text-black shadow-lg animate-pulse z-30"
-                      title="Backward prerequisite violation detected!"
-                    >
-                      !
-                    </span>
+                    <>
+                      <span
+                        className="absolute -top-1.5 -right-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-amber-500 text-[11px] font-black text-black shadow-lg animate-pulse z-30"
+                        title={isCollapsedTopic && hiddenWarnings > 0
+                          ? `${hiddenWarnings} prerequisite violation${hiddenWarnings === 1 ? '' : 's'} in this collapsed topic.`
+                          : 'Backward prerequisite violation detected!'}
+                      >
+                        !
+                      </span>
+                      {isCollapsedTopic && hiddenWarnings > 0 && (
+                        <span className="absolute -top-1.5 -right-8 text-[10px] font-black text-amber-700 dark:text-amber-400">
+                          {hiddenWarnings}
+                        </span>
+                      )}
+                    </>
                   )}
 
                   {/* Quick Action Toolbar on Hover */}
