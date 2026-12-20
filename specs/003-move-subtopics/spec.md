@@ -18,6 +18,7 @@ behavior and covers F-06, F-07, F-08, F-09, F-10, NF-04 and NF-06 from SRS v2.2.
 - **Open topic**: a topic whose subtopics are currently shown.
 - **Order line**: the line in the graph that connects the nodes in course order.
 - **Landing dot**: the blue dot in the graph that marks where the dragged subtopic will land.
+- **Landing line**: the blue line in the list that marks where the dragged subtopic will land.
 - **Violated link**: a prerequisite link where the required subtopic does not come earlier. The rule is
   defined in [spec 001](../001-violation-warnings/spec.md).
 - **List view / graph view**: the two ways professors can display the course content.
@@ -36,14 +37,16 @@ row, first, last, other topic) and compare the new order with the expected order
 
 **Acceptance Scenarios**:
 
-1. **Given** topic 1 has the subtopics A, B, C, D, **When** the professor drops D on the row of B, **Then**
-   the order is A, D, B, C.
-2. **Given** topic 1 has the subtopics A, B, C, D, **When** the professor drops A on the row of D, **Then**
-   the order is B, C, A, D.
-3. **Given** topics 1 and 2 are open, **When** the professor drops a subtopic of topic 1 on the first row of
-   topic 2, **Then** it becomes 2.1 and the other subtopics of topic 2 move down by one.
+1. **Given** topic 1 has the subtopics A, B, C, D, **When** the professor drops D on the top half of the row
+   of B, **Then** the order is A, D, B, C.
+2. **Given** topic 1 has the subtopics A, B, C, D, **When** the professor drops A on the bottom half of the
+   row of B, **Then** the order is B, A, C, D.
+3. **Given** topics 1 and 2 are open, **When** the professor drops a subtopic of topic 1 on the top half of
+   the first row of topic 2, **Then** it becomes 2.1 and the other subtopics of topic 2 move down by one.
 4. **Given** a subtopic is being dragged, **When** the professor drops it on the area below the last row of
    an open topic, **Then** it becomes the last subtopic of that topic.
+5. **Given** a subtopic is being dragged, **When** the pointer is over the subtopics of an open topic,
+   **Then** the landing line shows where the subtopic will land, unless that is its current place.
 
 ---
 
@@ -107,15 +110,18 @@ and compare the order with the order before the move.
 ### Edge Cases
 
 - A subtopic is dropped on its own row in the list: nothing happens.
-- A subtopic is dropped in the list between two rows or on a closed topic: nothing happens.
-- A subtopic is dropped in the list on the row directly below it: the order stays the same, but the move is
-  still saved.
+- A subtopic is dropped in the list between two rows: it lands between these two rows.
+- A subtopic is dropped in the list on a closed topic or outside the subtopics of an open topic: nothing
+  happens.
+- A subtopic is dropped in the list at its current place (on the bottom half of the row above it or the top
+  half of the row below it): nothing happens and nothing is saved.
 - The pointer is far away from the order line in the graph: the nearest landing place is still marked and
   used on release.
 - The subtopic is released close to where it was in the graph: its current place is not offered, so it lands
   at the nearest other place.
 - Escape is pressed during a drag in the graph (not in full screen): the drag is cancelled and nothing moves.
-- Another subtopic is dropped while a move is still being saved: the second move is ignored.
+- Another subtopic is dropped while a move is still being saved: the second move is ignored. The list then
+  shows an amber message.
 - A subtopic is dropped on a closed topic in the graph: it is moved, but its node and the busy indicator are
   not visible, because the topic stays closed.
 - An open topic without subtopics: a subtopic can be dropped into it in both views.
@@ -129,10 +135,12 @@ and compare the order with the order before the move.
 
 - **FR-001** (F-06): Professors MUST be able to drag a subtopic row and drop it inside its own topic or in
   another open topic.
-- **FR-002** (F-06): A subtopic dropped on the row of another subtopic MUST be placed directly before that
-  subtopic.
-- **FR-003** (F-06): While a subtopic is dragged, each open topic MUST offer a drop area above its first row
-  (the subtopic becomes the first) and below its last row (the subtopic becomes the last).
+- **FR-002** (F-06): A subtopic dropped on the top half of another subtopic's row MUST be placed directly
+  before that subtopic, and on the bottom half directly after it. A drop between two rows MUST place it
+  between them. While dragging, a blue landing line MUST mark this place, except at the current place of the
+  dragged subtopic.
+- **FR-003** (F-06): A drop on the top half of the first row of an open topic MUST make the subtopic the first
+  one, and a drop below the last row the last one.
 
 **Move in the graph (F-07)**
 
@@ -160,7 +168,9 @@ and compare the order with the order before the move.
 - **FR-013** (F-08): The warnings MUST be recalculated from the new order at once, in both views.
 - **FR-014** (F-08): In the graph, a busy indicator MUST be shown on the moved node while the move is being
   saved. It stays until the course has been loaded again, and is shown for at least 0.3 seconds.
-- **FR-015** (F-08): While a move is being saved, further moves MUST be ignored.
+- **FR-015** (F-08): While a move is being saved, further moves MUST be ignored. In the list, an amber message
+  with a "!" icon MUST then be shown for 4 seconds: "The last move is still being saved. Please try again in
+  a moment."
 
 **Atomic save (F-09)**
 
