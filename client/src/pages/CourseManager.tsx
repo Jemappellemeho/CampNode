@@ -1028,7 +1028,8 @@ export default function CourseManager() {
               </div>
 
               {moveMessage && (
-                <div className="p-3 rounded-xl bg-amber-100 border border-amber-300 text-amber-800 text-xs font-bold">
+                <div className="flex items-center gap-2 p-3 rounded-xl bg-amber-100 border border-amber-300 text-amber-800 text-xs font-bold">
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-amber-500 text-[10px] font-black text-black">!</span>
                   {moveMessage}
                 </div>
               )}
