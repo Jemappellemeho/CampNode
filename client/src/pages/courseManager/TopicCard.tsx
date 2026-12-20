@@ -113,7 +113,7 @@ export default function TopicCard({ topic, i, course, editingNameId, editingName
               <h3 className="text-base dark:text-white">{cleanTitle(topic.name)}</h3>
               {topicHasWarning && (
                 <>
-                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-amber-500 text-[10px] font-black text-black shadow animate-pulse" title={warnTitle(topic)}>!</span>
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-amber-500 text-[10px] font-black text-black shadow" title={warnTitle(topic)}>!</span>
                   {hasHiddenSubtopicWarnings && <span className="text-[10px] font-black text-amber-700 dark:text-amber-400">{closedTopicWarningCount}</span>}
                 </>
               )}
@@ -219,7 +219,7 @@ export default function TopicCard({ topic, i, course, editingNameId, editingName
                                     <span className="shrink-0 text-[10px] font-bold text-blue-600 dark:text-blue-400">{i + 1}.{sIdx + 1}</span>
                                     <p className="font-bold dark:text-white text-sm">{cleanTitle(sub.name)}</p>
                                     {warnedIds.has(sub.id) && (
-                                      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-amber-500 text-[10px] font-black text-black shadow animate-pulse" title={warnTitle(sub)}>!</span>
+                                      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-amber-500 text-[10px] font-black text-black shadow" title={warnTitle(sub)}>!</span>
                                     )}
                                     <button onClick={() => startEditingName(sub.id, sub.name)} className="text-gray-400 hover:text-blue-600 transition-colors p-1"><Edit2 size={12} /></button>                                   <button onClick={() => deleteTopic(sub.id)} className="text-gray-400 hover:text-red-500 transition-colors p-1"><Trash2 size={12} /></button>
                                     <button onClick={() => openQuizEditor(sub)} className="text-gray-400 hover:text-purple-600 transition-colors p-1 text-[10px] font-black uppercase">Quiz</button>

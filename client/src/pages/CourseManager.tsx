@@ -946,6 +946,14 @@ export default function CourseManager() {
                     </button>
   ) : null;
 
+  // Same move message, shown on top of the full-screen layer (the normal message bar is hidden behind it).
+  const fullscreenMoveMessage = moveMessage ? (
+    <div role="alert" className="fixed top-4 left-1/2 -translate-x-1/2 z-[120] flex items-center gap-2 p-3 rounded-xl bg-amber-100 border border-amber-300 text-amber-800 text-xs font-bold shadow-lg pointer-events-none">
+      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-amber-500 text-[10px] font-black text-black">!</span>
+      {moveMessage}
+    </div>
+  ) : null;
+
   // List full screen button: in the header normally, at the top of the list while full screen.
   const listFullscreenButton = (
     <button
@@ -1040,6 +1048,7 @@ export default function CourseManager() {
                   performMove={performMoveForViews}
                   movingSubtopicId={movingSubtopicId}
                   undoButton={undoButton}
+                  fullscreenMoveMessage={fullscreenMoveMessage}
                 />
               ) : (
                 <>
@@ -1081,6 +1090,7 @@ export default function CourseManager() {
                     className={isListFullscreen ? 'fixed inset-0 z-[100] overflow-y-auto overflow-x-hidden p-6' : ''}
                     style={isListFullscreen ? { backgroundColor: 'var(--cn-page)' } : undefined}
                   >
+                  {isListFullscreen && fullscreenMoveMessage}
                   {/* In full screen the page header is hidden, so undo + close sit at the top of the list */}
                   {isListFullscreen && (
                     <div className="flex items-center justify-end gap-2 mb-3">

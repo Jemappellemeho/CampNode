@@ -19,6 +19,8 @@ interface ProfessorGraphProps {
   movingSubtopicId: string | null;
   // Undo button from CourseManager, shown next to the Prerequisites switch.
   undoButton?: ReactNode;
+  // Failed-move message from CourseManager, shown only while the graph is full screen.
+  fullscreenMoveMessage?: ReactNode;
   onRefreshCourse?: () => void;
 }
 
@@ -99,6 +101,7 @@ export default function ProfessorGraph({
   movingSubtopicId,
   onRefreshCourse,
   undoButton,
+  fullscreenMoveMessage,
 }: ProfessorGraphProps) {
   const [showPrerequisites, setShowPrerequisites] = useState(false);
   const [shownPrereqNodes, setShownPrereqNodes] = useState<Set<string>>(new Set());
@@ -707,7 +710,7 @@ export default function ProfessorGraph({
                   {hasWarnings && (
                     <>
                       <span
-                        className="absolute -top-1.5 -right-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-amber-500 text-[11px] font-black text-black shadow-lg animate-pulse z-30"
+                        className="absolute -top-1.5 -right-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-amber-500 text-[11px] font-black text-black shadow-lg z-30"
                         title={warningTitle}
                       >
                         !
@@ -834,6 +837,8 @@ export default function ProfessorGraph({
         </div>
   
       </main >
+
+      {isFullscreen && fullscreenMoveMessage}
 
       {/* MODAL */}
       {isModalOpen && (

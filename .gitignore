@@ -29,3 +29,8 @@ Ragsystem.md
 RAG_Dokumentation.md    
 *.md
 *.claude
+!.specify/**/*.md
+!specs/**/*.md
+.specify/init-options.json
+.specify/integration.json
+.specify/integrations/claude.manifest.json
