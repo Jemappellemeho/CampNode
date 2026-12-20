@@ -724,7 +724,7 @@ export default function ProfessorGraph({
                   )}
 
                   {/* Quick Action Toolbar on Hover */}
-                  <div className="absolute -top-4 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1 bg-gray-900 border border-gray-700 px-2.5 py-1 rounded-full shadow-xl z-50">
+                  <div className="absolute -top-4 right-5 opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1 bg-gray-900 border border-gray-700 px-2.5 py-1 rounded-full shadow-xl z-50">
                     {node.isMain && (
                       <button
                         onClick={(e) => {
