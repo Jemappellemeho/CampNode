@@ -66,25 +66,27 @@ function violationKey(violation) {
   return `${violation.prerequisite.number}->${violation.item.number}`;
 }
 
+// One move per misplaced subtopic: directly after its last prerequisite.
+// The last violated prerequisite is also the last one overall, because all others come earlier.
 function buildRepairMoves(violations) {
   const groups = new Map();
   for (const violation of violations) {
-    const prerequisiteNumber = violation.prerequisite.number;
-    const group = groups.get(prerequisiteNumber) || [];
+    const itemNumber = violation.item.number;
+    const group = groups.get(itemNumber) || [];
     group.push(violation);
-    groups.set(prerequisiteNumber, group);
+    groups.set(itemNumber, group);
   }
 
   const byViolation = new Map();
-  const moves = [...groups.entries()].map(([prerequisiteNumber, relatedViolations], index) => {
+  const moves = [...groups.entries()].map(([itemNumber, relatedViolations], index) => {
     const target = [...relatedViolations].sort((a, b) =>
-      compareCourseNumbers(a.item.number, b.item.number),
+      compareCourseNumbers(b.prerequisite.number, a.prerequisite.number),
     )[0];
-    const move = { id: `M${index + 1}`, prerequisiteNumber, target };
+    const move = { id: `M${index + 1}`, itemNumber, target };
     for (const violation of relatedViolations) {
       byViolation.set(violationKey(violation), {
         id: move.id,
-        isTarget: violation.item.number === target.item.number,
+        isTarget: violation === target,
       });
     }
     return move;
@@ -99,6 +101,27 @@ function viewportScreens(dx, dy) {
 // Part of the vertical drag that does not fit on one screen.
 function verticalDragScrollScreens(dy) {
   return Math.max(0, Math.abs(dy) / VIEWPORT_HEIGHT - 1);
+}
+
+// Rows and nodes animate when topics open or close: wait until their boxes stop changing.
+async function waitForStableLayout(page) {
+  const readBoxes = () => page.evaluate(() => JSON.stringify(
+    [...document.querySelectorAll('div[draggable="true"], [data-graph-node-id] button.retro-node')]
+      .map((element) => {
+        const box = element.getBoundingClientRect();
+        return [box.left, box.top + window.scrollY, box.width, box.height].map(Math.round);
+      }),
+  ));
+  let previous = await readBoxes();
+  let unchanged = 0;
+  for (let attempt = 0; attempt < 50; attempt += 1) {
+    await page.waitForTimeout(100);
+    const current = await readBoxes();
+    unchanged = current === previous ? unchanged + 1 : 0;
+    if (unchanged === 3) return;
+    previous = current;
+  }
+  throw new Error('The layout did not stop moving within 5 s.');
 }
 
 async function renderedListViolations(page) {
@@ -226,19 +249,21 @@ async function measureList(page, violations, topicMeasurements, repairMovesByVio
   };
   await page.evaluate((scrollY) => window.scrollTo(0, scrollY), entryTarget);
   const results = [];
-  const rowHeights = new Map();
+  const rowHeights = [];
   for (const violation of violations) {
     const parents = parentTopicsFor(violation);
     let clicks = 0;
     for (const topicNumber of parents) {
       if (await setListTopicExpanded(page, topicNumber, true)) clicks += 1;
     }
+    await waitForStableLayout(page);
 
     await page.evaluate((scrollY) => window.scrollTo(0, scrollY), entryTarget);
     const prerequisite = await getListRowRect(page, violation.prerequisite.number);
     const item = await getListRowRect(page, violation.item.number);
-    rowHeights.set(violation.prerequisite.number, prerequisite.height);
-    rowHeights.set(violation.item.number, item.height);
+    rowHeights.push(prerequisite.height, item.height);
+    // Dropping on the bottom half of a row lands after it: aim at the middle of that half.
+    const dropY = prerequisite.top + prerequisite.height * 3 / 4;
     const maxScroll = await page.evaluate(() => Math.max(
       0,
       document.documentElement.scrollHeight - window.innerHeight,
@@ -255,12 +280,12 @@ async function measureList(page, violations, topicMeasurements, repairMovesByVio
     const repairMove = repairMovesByViolation.get(violationKey(violation));
     const dragScreens = repairMove?.isTarget
       ? viewportScreens(
-        prerequisite.centerX - item.centerX,
-        prerequisite.centerY - item.top,
+        item.centerX - prerequisite.centerX,
+        item.centerY - dropY,
       )
       : null;
     const dragScrollScreens = repairMove?.isTarget
-      ? verticalDragScrollScreens(prerequisite.centerY - item.top)
+      ? verticalDragScrollScreens(item.centerY - dropY)
       : null;
     results.push({
       clicks,
@@ -282,7 +307,7 @@ async function measureList(page, violations, topicMeasurements, repairMovesByVio
     entryScroll: entryTarget,
     results,
     closedCardHeights: topicMeasurements.map((topic) => topic.height),
-    rowHeights: [...rowHeights.values()],
+    rowHeights,
   };
 }
 
@@ -467,25 +492,26 @@ function graphDragDistance(layout, prerequisiteNumber, dependentNumber) {
       flowIndex: node.flowIndex,
     };
   });
-  const slot = getGraphDropSlots(flowNodes, prerequisite.id)
-    .find((candidate) => candidate.nextNodeId === dependent.id);
+  const slot = getGraphDropSlots(flowNodes, dependent.id)
+    .find((candidate) => candidate.previousNodeId === prerequisite.id);
   if (!slot) return null;
 
   return {
-    dx: prerequisite.centerX - slot.x,
-    dy: prerequisite.centerY - slot.y,
+    dx: dependent.centerX - slot.x,
+    dy: dependent.centerY - slot.y,
   };
 }
 
 async function measureGraph(page, violations, topicDetails, repairMovesByViolation) {
   const topicNumbers = topicDetails.map((topic) => topic.number);
-  await page.getByRole('button', { name: 'Graph' }).click();
+  await page.getByRole('button', { name: 'Graph', exact: true }).click();
   await page.locator('[data-graph-node-id] button.retro-node').first().waitFor();
   await page.waitForFunction((numbers) => {
     const labels = [...document.querySelectorAll('[data-graph-node-id] button.retro-node span')]
       .map((span) => span.textContent?.trim() || '');
     return numbers.every((number) => labels.includes(`T${number}`));
   }, topicNumbers);
+  await waitForStableLayout(page);
 
   const initialLabels = await page.locator('[data-graph-node-id] button.retro-node span')
     .evaluateAll((spans) => spans.map((span) => span.textContent?.trim() || ''));
@@ -537,7 +563,7 @@ async function measureGraph(page, violations, topicDetails, repairMovesByViolati
     scrollSteps: prerequisiteScrollSteps + regionScrollSteps,
   };
   const results = [];
-  const nodeSizes = new Map();
+  const nodeSizes = [];
   for (const violation of violations) {
     const parents = parentTopicsFor(violation);
     let clicks = 0;
@@ -550,19 +576,14 @@ async function measureGraph(page, violations, topicDetails, repairMovesByViolati
       )) clicks += 1;
     }
 
-    const expandedLayout = await readGraphLayout(page);
-    for (const node of expandedLayout.nodes) {
-      if (!nodeSizes.has(node.id)) {
-        nodeSizes.set(node.id, { width: node.width, height: node.height });
-      }
-    }
-
+    await waitForStableLayout(page);
     await page.evaluate((scrollY) => window.scrollTo(0, scrollY), regionTarget);
     await scroller.evaluate((element) => {
       element.scrollLeft = 0;
       element.scrollTop = 0;
     });
     const layout = await readGraphLayout(page);
+    nodeSizes.push(...layout.nodes.map(({ width, height }) => ({ width, height })));
     const prerequisite = layout.nodes.find(
       (node) => node.label === violation.prerequisite.number,
     );
@@ -612,7 +633,7 @@ async function measureGraph(page, violations, topicDetails, repairMovesByViolati
   return {
     entry,
     results,
-    nodeSizes: [...nodeSizes.values()],
+    nodeSizes,
   };
 }
 
@@ -726,18 +747,18 @@ function printReport(violations, list, graph, repairMoves) {
       typeof row[field] === 'number' && field.endsWith('Seconds')
         ? row[field].toFixed(1)
         : typeof row[field] === 'number' &&
-            field.endsWith('DragScreens') || field.endsWith('DragScrollScreens')
+            (field.endsWith('DragScreens') || field.endsWith('DragScrollScreens'))
           ? row[field].toFixed(2)
         : row[field],
     )));
   }
 
   console.log(`closed topic card height: ${formatPixels(list.closedCardHeights)} px (range across ${list.closedCardHeights.length} cards)`);
-  console.log(`subtopic row height: ${formatPixels(list.rowHeights)} px (range across ${list.rowHeights.length} measured rows)`);
+  console.log(`subtopic row height: ${formatPixels(list.rowHeights)} px (range across ${list.rowHeights.length} measurements)`);
   const nodeWidths = graph.nodeSizes.map((node) => node.width);
   const nodeHeights = graph.nodeSizes.map((node) => node.height);
-  console.log(`graph node size: ${formatPixels(nodeWidths)} x ${formatPixels(nodeHeights)} px (range across ${graph.nodeSizes.length} nodes)`);
-  console.log(`repair moves: ${repairMoves.moves.length}; repeated prerequisite links share a single move to the earliest dependent`);
+  console.log(`graph node size: ${formatPixels(nodeWidths)} x ${formatPixels(nodeHeights)} px (range across ${graph.nodeSizes.length} measurements)`);
+  console.log(`repair moves: ${repairMoves.moves.length}; all violated links of one subtopic share a single move to directly after its last prerequisite`);
   const listEntrySeconds = list.entry.clicks * SECONDS_PER_CLICK +
     list.entry.scrollSteps * SECONDS_PER_SCROLL;
   const graphEntrySeconds = graph.entry.clicks * SECONDS_PER_CLICK +
@@ -748,7 +769,7 @@ function printReport(violations, list, graph, repairMoves) {
   console.log('D3 assumption: Start logged in, NODES tab open, view selected, page scrollY=0, all topics closed, Prerequisites not clicked.');
   console.log('D6 assumption: Start each violation at Pe; open only its parent topics (count closed-to-open clicks), read fresh positions, route vertical plus graph horizontal screens, then close parents without counting reset.');
   console.log('D6 nav seconds are derived as clicks * 1.3 s + scroll screens * 1.5 s + drag scroll screens * 1.5 s (vertical drag beyond one screen of 870 px).');
-  console.log('D8 assumption: Drag the prerequisite before its earliest dependent as a simple reposition; moves are not executed.');
+  console.log('D8 assumption: Drag each misplaced subtopic to directly after its last prerequisite; every move is measured from the starting state and not executed.');
 }
 
 async function main() {
@@ -769,22 +790,20 @@ async function main() {
     });
     try {
       const nodesTab = page.getByRole('button', { name: 'NODES', exact: true });
+      // The guide popup can appear at any time: Playwright closes it before its next click.
+      await page.addLocatorHandler(
+        page.getByRole('button', { name: /^got it$/i }),
+        (gotItButton) => gotItButton.click(),
+      );
       await nodesTab.waitFor({ state: 'visible', timeout: 30000 });
-
-      const gotItButton = page.getByRole('button', { name: 'GOT IT', exact: true });
-      if (await gotItButton.isVisible()) {
-        await gotItButton.click();
-        await page.waitForTimeout(500);
-      }
 
       await nodesTab.click();
       await page.getByRole('heading', { name: 'Curriculum Nodes', exact: true })
         .waitFor({ state: 'visible', timeout: 30000 });
-      await page.waitForFunction(() => {
-        const listButton = [...document.querySelectorAll('button')]
-          .find((button) => button.textContent?.trim() === 'List');
-        return !!listButton && listButton.classList.contains('bg-blue-600');
-      }, null, { timeout: 30000 });
+      await page.getByRole('button', { name: 'List', exact: true }).click();
+      await page.locator('div[draggable="true"] h3').first()
+        .waitFor({ state: 'visible', timeout: 30000 });
+      await waitForStableLayout(page);
     } catch (error) {
       console.error(`Nodes/list view wait failed; page.url(): ${page.url()}`);
       await page.screenshot({ path: join(SCRIPT_DIRECTORY, 'course-debug.png') });

@@ -57,8 +57,8 @@ All numbers are the starting numbers. They change after a move, so go by the nam
 - 5.3 Default parameters
 - 5.4 Scope
 - 5.5 Functions calling functions
-- 5.6 Recursion
-- 5.7 Lambda functions
+- 5.6 Lambda functions
+- 5.7 Recursion
 
 ### 6 Files and Objects
 
@@ -111,9 +111,9 @@ All numbers are the starting numbers. They change after a move, so go by the nam
 - 5.4 needs 1.6
 - 5.4 needs 5.3
 - 5.6 needs 3.7
+- 5.6 needs 5.7 (violation)
 - 5.7 needs 3.7
-- 5.7 needs 5.6
-- 6.1 needs 5.7
+- 6.1 needs 5.6
 - 6.2 needs 6.1
 - 6.3 needs 6.2
 - 6.4 needs 6.3
@@ -124,13 +124,16 @@ All numbers are the starting numbers. They change after a move, so go by the nam
 
 ## Violations
 
-3 misplaced subtopics, 5 broken links.
+4 misplaced subtopics, 6 broken links.
 
-| Misplaced subtopic | Needs | Broken links | Difficulty | Acceptable fix | Moves |
+| Misplaced subtopic | Needs (broken links only) | Broken links | Difficulty | Acceptable fix | Moves |
 |---|---|---|---|---|---|
 | 1.1 Comments | 1.4 Printing output | 1 | Easy: inside one topic | Drag "Comments" directly after "Printing output" in topic 1 | 1 |
+| 5.6 Lambda functions | 5.7 Recursion | 1 | Easy: inside one topic (nested: 2.8 Exceptions (try/except) needs both) | Drag "Lambda functions" directly after "Recursion" in topic 5 | 1 |
 | 3.7 Return values | 5.1 Defining a function; 5.2 Parameters and arguments | 2 | Medium: across topics | Drag "Return values" directly after "Parameters and arguments" in topic 5 | 1 |
-| 2.8 Exceptions (try/except) | 5.6 Recursion; 5.7 Lambda functions | 2 | Hard: several prerequisites, the last one far away | Drag "Exceptions (try/except)" directly after "Lambda functions" in topic 5 | 1 |
+| 2.8 Exceptions (try/except) | 5.6 Lambda functions; 5.7 Recursion | 2 | Hard: several prerequisites, the last one far away | Drag "Exceptions (try/except)" directly after "Lambda functions" or "Recursion", whichever comes last at that moment (topic 5) | 1 |
+
+Nested case: in the starting state "Recursion" comes last. Once "Lambda functions" has been moved, "Lambda functions" comes last.
 
 These are not the only possible fixes. Any order that ends with 0 violations is correct.
 
@@ -139,4 +142,4 @@ These are not the only possible fixes. Any order that ends with 0 violations is 
 Checked with `findViolations` on a copy in memory (2026-12-20):
 
 - Each fix alone removes all broken links of its subtopic and adds no new violation.
-- All three fixes together end with 0 violations, in any order (3 moves in total).
+- All four fixes together end with 0 violations, in any order (24 orders checked, 4 moves in total).
