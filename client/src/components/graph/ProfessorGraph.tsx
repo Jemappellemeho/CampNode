@@ -710,7 +710,7 @@ export default function ProfessorGraph({
                   {hasWarnings && (
                     <>
                       <span
-                        className="absolute -top-1.5 -right-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-amber-500 text-[11px] font-black text-black shadow-lg animate-pulse z-30"
+                        className="absolute -top-1.5 -right-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-amber-500 text-[11px] font-black text-black shadow-lg z-30"
                         title={warningTitle}
                       >
                         !
