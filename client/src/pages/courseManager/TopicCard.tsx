@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Plus, Trash2, GripVertical,
   X, ChevronRight, ChevronDown, Sparkles, Edit2,
@@ -40,8 +40,7 @@ interface TopicCardProps {
   suggestionsByTopic: Record<string, any[]>;
   suggestErrorTopic: Record<string, string>;
   handleTopicDrop: (srcId: string, targetId: string) => void;
-  handleSubtopicDrop: (srcId: string, targetId: string, targetParentId: string) => void;
-  performMove: (subtopicId: string, targetParentId: string, targetIndex: number) => Promise<void>;
+  handleSubtopicDrop: (srcId: string, targetParentId: string, dropIndex: number) => void;
   draggingSubtopicId: string | null;
   setDraggingSubtopicId: React.Dispatch<React.SetStateAction<string | null>>;
   prereqBusy: boolean;
@@ -65,7 +64,7 @@ interface TopicCardProps {
     warnings: Violation[];
 }
 
-export default function TopicCard({ topic, i, course, editingNameId, editingNameValue, setEditingNameValue, setEditingNameId, saveName, startEditingName, deleteTopic, expandedMainTopics, setExpandedMainTopics, expandedTopics, setExpandedTopics, editingSubId, setEditingSubId, linkData, setLinkData, prereqSelection, setPrereqSelection, addingSubTo, setAddingSubTo, newSubForm, setNewSubForm, newSubWikiQuery, newSubWikiResults, suggestLoadingTopic, suggestionsByTopic, suggestErrorTopic, handleTopicDrop, handleSubtopicDrop, performMove, draggingSubtopicId, setDraggingSubtopicId, prereqBusy, onPrerequisiteToggle, handleReplacementFile, saveTopicSettings, saveSubtopicLinks, clearAttachedPdf, renderQuizOverview, renderResourceOverview, getContentPreviewMeta, openQuizEditor, generateQuizDraft, loadSubtopicSuggestions, acceptSuggestion, addSubtopic, searchWiki, selectWikiResult, setNewSubWikiQuery, setNewSubWikiResults, warnings }: TopicCardProps) {
+export default function TopicCard({ topic, i, course, editingNameId, editingNameValue, setEditingNameValue, setEditingNameId, saveName, startEditingName, deleteTopic, expandedMainTopics, setExpandedMainTopics, expandedTopics, setExpandedTopics, editingSubId, setEditingSubId, linkData, setLinkData, prereqSelection, setPrereqSelection, addingSubTo, setAddingSubTo, newSubForm, setNewSubForm, newSubWikiQuery, newSubWikiResults, suggestLoadingTopic, suggestionsByTopic, suggestErrorTopic, handleTopicDrop, handleSubtopicDrop, draggingSubtopicId, setDraggingSubtopicId, prereqBusy, onPrerequisiteToggle, handleReplacementFile, saveTopicSettings, saveSubtopicLinks, clearAttachedPdf, renderQuizOverview, renderResourceOverview, getContentPreviewMeta, openQuizEditor, generateQuizDraft, loadSubtopicSuggestions, acceptSuggestion, addSubtopic, searchWiki, selectWikiResult, setNewSubWikiQuery, setNewSubWikiResults, warnings }: TopicCardProps) {
   const warnedIds = new Set(warnings.map((v) => v.itemId));
   const topicCollapsed = !expandedMainTopics[topic.id];
   // Like the graph: the more main topics are open, the more compact closed subtopic rows get (font sizes unchanged).
@@ -74,6 +73,25 @@ export default function TopicCard({ topic, i, course, editingNameId, editingName
   const subRowPadding = ['py-2', 'py-1', 'py-0.5'][compactLevel];
   const subListGap = ['space-y-2', 'space-y-1', 'space-y-1'][compactLevel];
   const subToggleButtonPadding = ['p-2', 'p-1', 'p-0.5'][compactLevel];
+  // Landing place while a subtopic is dragged: n = before the n-th row, number of rows = after the last row.
+  const [dropIndex, setDropIndex] = useState<number | null>(null);
+  // Top half of a row = before it, bottom half = after it. Gaps belong to the nearest row.
+  const dropIndexAt = (list: HTMLElement, pointerY: number) => {
+    const rows = Array.from(list.querySelectorAll<HTMLElement>('[data-subtopic-row]'));
+    const index = rows.findIndex((row) => {
+      const rect = row.getBoundingClientRect();
+      return pointerY < rect.top + rect.height / 2;
+    });
+    return index === -1 ? rows.length : index;
+  };
+  const draggedIndex = (topic.subtopics || []).findIndex((s: any) => s.id === draggingSubtopicId);
+  // No line where the subtopic already is (directly before or after itself).
+  const lineIndex = draggingSubtopicId && dropIndex !== null &&
+    (draggedIndex === -1 || (dropIndex !== draggedIndex && dropIndex !== draggedIndex + 1))
+    ? dropIndex
+    : null;
+  const dropLineClass = 'absolute left-0 right-0 h-1 rounded-full bg-blue-500 shadow-[0_0_6px_#3B82F6] pointer-events-none z-10';
+  const dropLineOffset = [-7, -5, -5][compactLevel];
   const topicHasWarning = warnedIds.has(topic.id) || (topicCollapsed && (topic.subtopics || []).some((s: any) => warnedIds.has(s.id)));
   const closedTopicWarningCount = topicCollapsed
     ? warnings.filter((violation) => violation.itemId === topic.id || (topic.subtopics || []).some((sub: any) => sub.id === violation.itemId)).length
@@ -168,24 +186,32 @@ export default function TopicCard({ topic, i, course, editingNameId, editingName
                         <TopicSettingsPanel topic={topic} course={course} linkData={linkData} setLinkData={setLinkData} prereqSelection={prereqSelection} setPrereqSelection={setPrereqSelection} handleReplacementFile={handleReplacementFile} saveTopicSettings={saveTopicSettings} />
                       )}
 
-                      <div className={`pl-6 border-l-2 border-gray-100 dark:border-gray-800 ${subListGap} ml-6`}>
-                        {draggingSubtopicId && (
-                          <div
-                            className="h-4 w-full cursor-copy rounded transition-colors hover:bg-blue-100 dark:hover:bg-blue-900/40"
-                            onDragOver={(e) => {
-                              e.preventDefault();
-                              e.stopPropagation();
-                            }}
-                            onDrop={(e) => {
-                              e.preventDefault();
-                              e.stopPropagation();
-                              void performMove(e.dataTransfer.getData('subtopicId'), topic.id, 0);
-                            }}
-                          />
+                      <div
+                        className={`pl-6 border-l-2 border-gray-100 dark:border-gray-800 ${subListGap} ml-6`}
+                        onDragOver={(e) => {
+                          if (!draggingSubtopicId) return;
+                          e.preventDefault();
+                          setDropIndex(dropIndexAt(e.currentTarget, e.clientY));
+                        }}
+                        onDragLeave={(e) => {
+                          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropIndex(null);
+                        }}
+                        onDrop={(e) => {
+                          setDropIndex(null);
+                          const subtopicId = e.dataTransfer.getData('subtopicId');
+                          if (!subtopicId) return;
+                          e.preventDefault();
+                          e.stopPropagation();
+                          handleSubtopicDrop(subtopicId, topic.id, dropIndexAt(e.currentTarget, e.clientY));
+                        }}
+                      >
+                        {lineIndex !== null && !topic.subtopics?.length && (
+                          <div data-drop-line className="h-1 rounded-full bg-blue-500 shadow-[0_0_6px_#3B82F6] pointer-events-none" />
                         )}
                         {topic.subtopics?.map((sub: any, sIdx: number) => (
                           <div 
                             key={sub.id} 
+                            data-subtopic-row
                             draggable
                             onDragStart={(e) => {
                                e.stopPropagation();
@@ -195,16 +221,12 @@ export default function TopicCard({ topic, i, course, editingNameId, editingName
                             onDragEnd={() => {
                               setDraggingSubtopicId(null);
                             }}
-                            onDragOver={(e) => {
-                               e.preventDefault();
-                               e.stopPropagation();
-                            }}
-                            onDrop={(e) => {
-                               e.stopPropagation();
-                               handleSubtopicDrop(e.dataTransfer.getData('subtopicId'), sub.id, topic.id);
-                            }}
-                            className={`${editingSubId === sub.id ? 'p-4' : `px-4 ${subRowPadding}`} rounded-2xl border transition-all ${sub.aiSuggested ? 'border-dashed border-red-500 bg-red-50/30' : 'bg-white dark:bg-gray-900/30 border-[#3B82F6] shadow-[0_0_6px_rgba(59,130,246,0.3)]'}`}
+                            className={`relative ${editingSubId === sub.id ? 'p-4' : `px-4 ${subRowPadding}`} rounded-2xl border transition-all ${sub.aiSuggested ? 'border-dashed border-red-500 bg-red-50/30' : 'bg-white dark:bg-gray-900/30 border-[#3B82F6] shadow-[0_0_6px_rgba(59,130,246,0.3)]'}`}
                           >
+                            {lineIndex === sIdx && <div data-drop-line className={dropLineClass} style={{ top: dropLineOffset }} />}
+                            {lineIndex === topic.subtopics.length && sIdx === topic.subtopics.length - 1 && (
+                              <div data-drop-line className={dropLineClass} style={{ bottom: dropLineOffset }} />
+                            )}
                             <div className="flex items-center gap-3">
                               <GripVertical size={14} className="text-gray-300 cursor-grab hover:text-gray-500 transition-colors" />
                               <div className="flex-1">
@@ -245,24 +267,6 @@ export default function TopicCard({ topic, i, course, editingNameId, editingName
                             )}
                           </div>
                         ))}
-                        {draggingSubtopicId && (
-                          <div
-                            className="h-4 w-full cursor-copy rounded transition-colors hover:bg-blue-100 dark:hover:bg-blue-900/40"
-                            onDragOver={(e) => {
-                              e.preventDefault();
-                              e.stopPropagation();
-                            }}
-                            onDrop={(e) => {
-                              e.preventDefault();
-                              e.stopPropagation();
-                              const subtopicId = e.dataTransfer.getData('subtopicId');
-                              const targetIndex = (topic.subtopics || []).filter(
-                                (sub: any) => sub.id !== subtopicId
-                              ).length;
-                              void performMove(subtopicId, topic.id, targetIndex);
-                            }}
-                          />
-                        )}
                         {/* #5: related concepts (Wikidata/DBpedia) → candidate subtopics for professor review */}
                         {topic.wikidataId && (
                           <div className="mt-3 rounded-2xl border border-dashed border-red-300 dark:border-red-800 bg-red-50/30 dark:bg-red-900/10 p-3">

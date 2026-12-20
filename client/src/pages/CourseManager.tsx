@@ -35,6 +35,18 @@ export default function CourseManager() {
   const [undoStack, setUndoStack] = useState<{ subtopicId: string; fromParentId: string; fromIndex: number }[]>([]);
   const [prereqBusy, setPrereqBusy] = useState(false);
   const moveBusyRef = useRef(false);
+  // List view: shown when a subtopic is dropped while the last move is still being saved.
+  // Kept apart from moveMessage, which a successful save clears.
+  const [dropBusyVisible, setDropBusyVisible] = useState(false);
+  const dropBusyTimerRef = useRef<number | null>(null);
+  const showDropBusyMessage = () => {
+    setDropBusyVisible(true);
+    if (dropBusyTimerRef.current !== null) window.clearTimeout(dropBusyTimerRef.current);
+    dropBusyTimerRef.current = window.setTimeout(() => setDropBusyVisible(false), 4000);
+  };
+  useEffect(() => () => {
+    if (dropBusyTimerRef.current !== null) window.clearTimeout(dropBusyTimerRef.current);
+  }, []);
   const moveMessageTimerRef = useRef<number | null>(null);
   const prereqBusyRef = useRef(false);
 
@@ -616,26 +628,27 @@ export default function CourseManager() {
     }
   };
 
+  // dropIndex counts the rows as shown: 0 = before the first row, number of rows = after the last row.
   const handleSubtopicDrop = (
     srcId: string,
-    targetId: string,
-    targetParentId: string
+    targetParentId: string,
+    dropIndex: number
   ) => {
-    if (!course || !srcId || !targetId || !targetParentId || srcId === targetId) return;
+    if (!course || !srcId || !targetParentId) return;
     const sourceParent = course.topics.find((topic: any) =>
       topic.subtopics?.some((subtopic: any) => subtopic.id === srcId)
     );
-    const targetParent = course.topics.find((topic: any) => topic.id === targetParentId);
-    const targetIndex = targetParent?.subtopics?.findIndex(
-      (subtopic: any) => subtopic.id === targetId
-    );
-    const sourceIndex = sourceParent?.subtopics?.findIndex(
-      (subtopic: any) => subtopic.id === srcId
-    );
-    if (!sourceParent || !targetParent || targetIndex === undefined || targetIndex < 0 || sourceIndex === undefined || sourceIndex < 0) return;
+    if (!sourceParent) return;
+    const sourceIndex = sourceParent.subtopics.findIndex((subtopic: any) => subtopic.id === srcId);
+    const sameTopic = sourceParent.id === targetParentId;
 
-    const finalIndex = targetIndex -
-      (sourceParent.id === targetParent.id && sourceIndex < targetIndex ? 1 : 0);
+    // The server counts places without the moved subtopic.
+    const finalIndex = dropIndex - (sameTopic && sourceIndex < dropIndex ? 1 : 0);
+    if (sameTopic && finalIndex === sourceIndex) return;
+    if (moveBusyRef.current) {
+      showDropBusyMessage();
+      return;
+    }
     void performMove(srcId, targetParentId, finalIndex);
   };
 
@@ -1092,6 +1105,12 @@ export default function CourseManager() {
                     style={isListFullscreen ? { backgroundColor: 'var(--cn-page)' } : undefined}
                   >
                   {isListFullscreen && fullscreenMoveMessage}
+                  {dropBusyVisible && (
+                    <div role="alert" className="fixed top-4 left-1/2 -translate-x-1/2 z-[120] flex items-center gap-2 p-3 rounded-xl bg-amber-100 border border-amber-300 text-amber-800 text-xs font-bold shadow-lg pointer-events-none">
+                      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-amber-500 text-[10px] font-black text-black">!</span>
+                      The last move is still being saved. Please try again in a moment.
+                    </div>
+                  )}
                   {/* In full screen the page header is hidden, so undo + close sit at the top of the list */}
                   {isListFullscreen && (
                     <div className="flex items-center justify-end gap-2 mb-3">
@@ -1133,7 +1152,6 @@ export default function CourseManager() {
                       suggestErrorTopic={suggestErrorTopic}
                       handleTopicDrop={handleTopicDrop}
                       handleSubtopicDrop={handleSubtopicDrop}
-                      performMove={performMoveForViews}
                       draggingSubtopicId={draggingSubtopicId}
                       setDraggingSubtopicId={setDraggingSubtopicId}
                       prereqBusy={prereqBusy}
