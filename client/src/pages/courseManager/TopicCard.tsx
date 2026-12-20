@@ -3,11 +3,11 @@ import {
   Plus, Trash2, GripVertical,
   X, ChevronRight, ChevronDown, Sparkles, Edit2,
 } from 'lucide-react';
-import { BLUE } from './courseManagerConstants';
 import WikidataSearchField from './WikidataSearchField';
 import TopicSettingsPanel from './TopicSettingsPanel';
 import SubtopicSettingsPanel from './SubtopicSettingsPanel';
 import { cleanTitle } from '../../utils/cleanTitle'
+import { violationText, type Violation } from '../../utils/prerequisiteViolations';
 
 interface TopicCardProps {
   topic: any;
@@ -40,9 +40,15 @@ interface TopicCardProps {
   suggestionsByTopic: Record<string, any[]>;
   suggestErrorTopic: Record<string, string>;
   handleTopicDrop: (srcId: string, targetId: string) => void;
-  handleSubtopicDrop: (srcId: string, targetId: string, parentTopicId: string, targetParentId: string) => void;
+  handleSubtopicDrop: (srcId: string, targetId: string, targetParentId: string) => void;
+  performMove: (subtopicId: string, targetParentId: string, targetIndex: number) => Promise<void>;
+  draggingSubtopicId: string | null;
+  setDraggingSubtopicId: React.Dispatch<React.SetStateAction<string | null>>;
+  prereqBusy: boolean;
+  onPrerequisiteToggle: (subtopicId: string, prerequisiteId: string, checked: boolean) => void;
   handleReplacementFile: (file: File | null) => void;
   saveTopicSettings: (topicId: string) => void;
+  saveSubtopicLinks: (topicId: string) => void;
   clearAttachedPdf: (topicId: string) => void;
   renderQuizOverview: (topic: any, options?: { skipTest?: boolean }) => React.ReactNode;
   renderResourceOverview: (topic: any) => React.ReactNode;
@@ -56,25 +62,31 @@ interface TopicCardProps {
   selectWikiResult: (item: any, setQuery: (value: string) => void, setResults: (value: any[]) => void, setForm: any) => void;
   setNewSubWikiQuery: (value: string) => void;
   setNewSubWikiResults: (value: any[]) => void;
-    warnings: { itemId: string; prerequisiteId: string }[];
+    warnings: Violation[];
 }
 
-export default function TopicCard({ topic, i, course, editingNameId, editingNameValue, setEditingNameValue, setEditingNameId, saveName, startEditingName, deleteTopic, expandedMainTopics, setExpandedMainTopics, expandedTopics, setExpandedTopics, editingSubId, setEditingSubId, linkData, setLinkData, prereqSelection, setPrereqSelection, addingSubTo, setAddingSubTo, newSubForm, setNewSubForm, newSubWikiQuery, newSubWikiResults, suggestLoadingTopic, suggestionsByTopic, suggestErrorTopic, handleTopicDrop, handleSubtopicDrop, handleReplacementFile, saveTopicSettings, clearAttachedPdf, renderQuizOverview, renderResourceOverview, getContentPreviewMeta, openQuizEditor, generateQuizDraft, loadSubtopicSuggestions, acceptSuggestion, addSubtopic, searchWiki, selectWikiResult, setNewSubWikiQuery, setNewSubWikiResults, warnings }: TopicCardProps) {
+export default function TopicCard({ topic, i, course, editingNameId, editingNameValue, setEditingNameValue, setEditingNameId, saveName, startEditingName, deleteTopic, expandedMainTopics, setExpandedMainTopics, expandedTopics, setExpandedTopics, editingSubId, setEditingSubId, linkData, setLinkData, prereqSelection, setPrereqSelection, addingSubTo, setAddingSubTo, newSubForm, setNewSubForm, newSubWikiQuery, newSubWikiResults, suggestLoadingTopic, suggestionsByTopic, suggestErrorTopic, handleTopicDrop, handleSubtopicDrop, performMove, draggingSubtopicId, setDraggingSubtopicId, prereqBusy, onPrerequisiteToggle, handleReplacementFile, saveTopicSettings, saveSubtopicLinks, clearAttachedPdf, renderQuizOverview, renderResourceOverview, getContentPreviewMeta, openQuizEditor, generateQuizDraft, loadSubtopicSuggestions, acceptSuggestion, addSubtopic, searchWiki, selectWikiResult, setNewSubWikiQuery, setNewSubWikiResults, warnings }: TopicCardProps) {
   const warnedIds = new Set(warnings.map((v) => v.itemId));
   const topicCollapsed = !expandedMainTopics[topic.id];
+  // Like the graph: the more main topics are open, the more compact closed subtopic rows get (font sizes unchanged).
+  const openTopicCount = (course.topics || []).filter((t: any) => expandedMainTopics[t.id]).length;
+  const compactLevel = openTopicCount >= 4 ? 2 : openTopicCount >= 2 ? 1 : 0;
+  const subRowPadding = ['py-2', 'py-1', 'py-0.5'][compactLevel];
+  const subListGap = ['space-y-2', 'space-y-1', 'space-y-1'][compactLevel];
+  const subToggleButtonPadding = ['p-2', 'p-1', 'p-0.5'][compactLevel];
   const topicHasWarning = warnedIds.has(topic.id) || (topicCollapsed && (topic.subtopics || []).some((s: any) => warnedIds.has(s.id)));
   const closedTopicWarningCount = topicCollapsed
-    ? warnings.filter((violation) =>
-        violation.itemId === topic.id || (topic.subtopics || []).some((sub: any) => sub.id === violation.itemId)
-      ).length
+    ? warnings.filter((violation) => violation.itemId === topic.id || (topic.subtopics || []).some((sub: any) => sub.id === violation.itemId)).length
     : 0;
   const hasHiddenSubtopicWarnings = topicCollapsed && (topic.subtopics || []).some((sub: any) => warnedIds.has(sub.id));
   const warnTitle = (item: any) => {
-    const late = warnings
-      .filter((v) => v.itemId === item.id)
-      .map((v) => (item.prerequisites || []).find((p: any) => p.id === v.prerequisiteId)?.name)
-      .filter(Boolean);
-    return `Prerequisite comes later: ${late.join(', ')}`;
+    const itemWarnings = warnings.filter((violation) => violation.itemId === item.id);
+    if (item.id === topic.id && topicCollapsed) {
+      const affectedIds = new Set([topic.id, ...(topic.subtopics || []).map((sub: any) => sub.id)]);
+      const hiddenWarnings = warnings.filter((violation) => affectedIds.has(violation.itemId));
+      return `${hiddenWarnings.length} prerequisite violations:\n${hiddenWarnings.map(violationText).join('\n')}`;
+    }
+    return itemWarnings.map(violationText).join('\n');
   };
   return (
     <div
@@ -82,21 +94,13 @@ export default function TopicCard({ topic, i, course, editingNameId, editingName
       onDragStart={(e) => e.dataTransfer.setData('topicId', topic.id)}
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
-        // A subtopic dropped on the card itself (not on one of the rows) goes to the end
-        // of this topic - that is also the only way into a topic with no subtopics yet.
-        const draggedSubtopicId = e.dataTransfer.getData('subtopicId');
-        if (draggedSubtopicId) {
-          handleSubtopicDrop(draggedSubtopicId, '', e.dataTransfer.getData('parentTopicId'), topic.id);
-          return;
-        }
         handleTopicDrop(e.dataTransfer.getData('topicId'), topic.id);
       }}
-      className="bg-white dark:bg-gray-800 p-6 rounded-3xl border dark:border-gray-700 shadow-sm mb-4 group transition-all"
+      className={`bg-white dark:bg-gray-800 px-6 ${topicCollapsed ? 'py-2' : 'pt-2 pb-2'} rounded-3xl border-2 border-[#3A9E3F] shadow-[0_0_8px_rgba(58,158,63,0.35)] mb-2 group transition-all`}
     >
-      <div className="flex items-center justify-between mb-4 font-bold">
+      <div className={`flex items-center justify-between ${topicCollapsed ? 'mb-0' : 'mb-1'} font-bold`}>
         <div className="flex items-center gap-3 w-full">
           <GripVertical size={16} className="text-gray-300 cursor-grab group-hover:text-gray-500" />
-          <div className="w-7 h-7 rounded-lg flex items-center justify-center text-white text-[10px] font-black shrink-0" style={{ background: BLUE }}>{i + 1}</div>
           {editingNameId === topic.id ? (
             <div className="flex items-center gap-2 w-full">
               <input autoFocus className="flex-1 px-2 py-1 text-sm rounded border dark:border-gray-600 outline-none dark:bg-gray-900 dark:text-white" value={editingNameValue} onChange={e => setEditingNameValue(e.target.value)} onKeyDown={e => e.key === 'Enter' && saveName(topic.id)} />
@@ -105,22 +109,12 @@ export default function TopicCard({ topic, i, course, editingNameId, editingName
             </div>
           ) : (
             <div className="flex items-center gap-2 group/title w-full">
+              <span className="shrink-0 text-[10px] font-bold text-blue-600 dark:text-blue-400">{i + 1}</span>
               <h3 className="text-base dark:text-white">{cleanTitle(topic.name)}</h3>
               {topicHasWarning && (
                 <>
-                  <span
-                    className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-amber-500 text-[10px] font-black text-black shadow animate-pulse"
-                    title={topicCollapsed && !warnedIds.has(topic.id)
-                      ? `A prerequisite comes later. ${closedTopicWarningCount} violation${closedTopicWarningCount === 1 ? '' : 's'} in this topic.`
-                      : warnTitle(topic)}
-                  >
-                    !
-                  </span>
-                  {hasHiddenSubtopicWarnings && (
-                    <span className="text-[10px] font-black text-amber-700 dark:text-amber-400">
-                      {closedTopicWarningCount}
-                    </span>
-                  )}
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-amber-500 text-[10px] font-black text-black shadow" title={warnTitle(topic)}>!</span>
+                  {hasHiddenSubtopicWarnings && <span className="text-[10px] font-black text-amber-700 dark:text-amber-400">{closedTopicWarningCount}</span>}
                 </>
               )}
               <button onClick={() => startEditingName(topic.id, topic.name)} className="text-gray-400 hover:text-blue-600 transition-colors p-1"><Edit2 size={12} /></button>                       
@@ -137,7 +131,8 @@ export default function TopicCard({ topic, i, course, editingNameId, editingName
 
                   {expandedMainTopics[topic.id] && (
                     <div className="animate-in fade-in slide-in-from-top-2 duration-200">
-                      {renderQuizOverview(topic, { skipTest: true })}
+                      {/* Remove the quiz box's own top margin here only (quiz code unchanged). */}
+                      <div className="[&>div]:mt-0">{renderQuizOverview(topic, { skipTest: true })}</div>
 
                       {topic.content && getContentPreviewMeta(topic) && (
                         <div className="ml-6 mb-6 pl-4 border-l-2 border-gray-100 dark:border-gray-800 relative">
@@ -156,7 +151,7 @@ export default function TopicCard({ topic, i, course, editingNameId, editingName
                         </div>
                       )}
 
-                      <div className="ml-6 mt-3 flex flex-wrap items-center gap-2">
+                      <div className="ml-6 mt-1 flex flex-wrap items-center gap-2">
                         {topic.articleUrl?.includes('/uploads/') && (
                           <button
                             onClick={() => clearAttachedPdf(topic.id)}
@@ -173,15 +168,32 @@ export default function TopicCard({ topic, i, course, editingNameId, editingName
                         <TopicSettingsPanel topic={topic} course={course} linkData={linkData} setLinkData={setLinkData} prereqSelection={prereqSelection} setPrereqSelection={setPrereqSelection} handleReplacementFile={handleReplacementFile} saveTopicSettings={saveTopicSettings} />
                       )}
 
-                      <div className="pl-6 border-l-2 border-gray-100 dark:border-gray-800 space-y-2 ml-6">
-                        {topic.subtopics?.map((sub: any) => (
+                      <div className={`pl-6 border-l-2 border-gray-100 dark:border-gray-800 ${subListGap} ml-6`}>
+                        {draggingSubtopicId && (
+                          <div
+                            className="h-4 w-full cursor-copy rounded transition-colors hover:bg-blue-100 dark:hover:bg-blue-900/40"
+                            onDragOver={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                            }}
+                            onDrop={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              void performMove(e.dataTransfer.getData('subtopicId'), topic.id, 0);
+                            }}
+                          />
+                        )}
+                        {topic.subtopics?.map((sub: any, sIdx: number) => (
                           <div 
                             key={sub.id} 
                             draggable
                             onDragStart={(e) => {
                                e.stopPropagation();
                                e.dataTransfer.setData('subtopicId', sub.id);
-                               e.dataTransfer.setData('parentTopicId', topic.id);
+                               setDraggingSubtopicId(sub.id);
+                             }}
+                            onDragEnd={() => {
+                              setDraggingSubtopicId(null);
                             }}
                             onDragOver={(e) => {
                                e.preventDefault();
@@ -189,9 +201,9 @@ export default function TopicCard({ topic, i, course, editingNameId, editingName
                             }}
                             onDrop={(e) => {
                                e.stopPropagation();
-                               handleSubtopicDrop(e.dataTransfer.getData('subtopicId'), sub.id, e.dataTransfer.getData('parentTopicId'), topic.id);
+                               handleSubtopicDrop(e.dataTransfer.getData('subtopicId'), sub.id, topic.id);
                             }}
-                            className={`p-4 rounded-2xl border transition-all ${sub.aiSuggested ? 'border-dashed border-red-500 bg-red-50/30' : 'bg-gray-50/50 dark:bg-gray-900/30 border-transparent'}`}
+                            className={`${editingSubId === sub.id ? 'p-4' : `px-4 ${subRowPadding}`} rounded-2xl border transition-all ${sub.aiSuggested ? 'border-dashed border-red-500 bg-red-50/30' : 'bg-white dark:bg-gray-900/30 border-[#3B82F6] shadow-[0_0_6px_rgba(59,130,246,0.3)]'}`}
                           >
                             <div className="flex items-center gap-3">
                               <GripVertical size={14} className="text-gray-300 cursor-grab hover:text-gray-500 transition-colors" />
@@ -204,30 +216,53 @@ export default function TopicCard({ topic, i, course, editingNameId, editingName
                                   </div>
                                 ) : (
                                   <div className="flex items-center gap-2 group/subtitle">
+                                    <span className="shrink-0 text-[10px] font-bold text-blue-600 dark:text-blue-400">{i + 1}.{sIdx + 1}</span>
                                     <p className="font-bold dark:text-white text-sm">{cleanTitle(sub.name)}</p>
                                     {warnedIds.has(sub.id) && (
-                                      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-amber-500 text-[10px] font-black text-black shadow animate-pulse" title={warnTitle(sub)}>!</span>
+                                      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-amber-500 text-[10px] font-black text-black shadow" title={warnTitle(sub)}>!</span>
                                     )}
                                     <button onClick={() => startEditingName(sub.id, sub.name)} className="text-gray-400 hover:text-blue-600 transition-colors p-1"><Edit2 size={12} /></button>                                   <button onClick={() => deleteTopic(sub.id)} className="text-gray-400 hover:text-red-500 transition-colors p-1"><Trash2 size={12} /></button>
                                     <button onClick={() => openQuizEditor(sub)} className="text-gray-400 hover:text-purple-600 transition-colors p-1 text-[10px] font-black uppercase">Quiz</button>
                                     <button onClick={() => generateQuizDraft(sub)} className="text-gray-400 hover:text-purple-600 transition-colors p-1 text-[10px] font-black uppercase">AI Quiz</button>
+                                    {/* Saves the resource fields of the open settings panel (prerequisites save on their own). */}
+                                    {editingSubId === sub.id && (
+                                      <button onClick={() => saveSubtopicLinks(sub.id)} className="bg-blue-600 text-white px-4 py-1.5 rounded-lg text-[10px] font-black uppercase shadow-md">Save</button>
+                                    )}
                                   </div>
                                 )}
                                 {sub.aiSuggested && <span className="text-[9px] font-black text-red-500 uppercase flex items-center gap-1 mt-1"><Sparkles size={10} /> AI Suggestion</span>}
-                                {renderResourceOverview(sub)}
+                                {editingSubId === sub.id && renderResourceOverview(sub)}
                                 {renderQuizOverview(sub)}
                               </div>
                               <button onClick={() => {
                                 setEditingSubId(editingSubId === sub.id ? null : sub.id);
                                 setLinkData({ video: sub.videoUrl || '', article: sub.articleUrl || '', podcast: sub.podcastUrl || '', sourceUrl: '', file: null });
-                              }} className="text-gray-400 hover:text-blue-600 p-2"><ChevronRight size={16} className={editingSubId === sub.id ? 'rotate-90' : ''}/></button>
+                              }} className={`text-gray-400 hover:text-blue-600 ${editingSubId === sub.id ? 'p-2' : subToggleButtonPadding}`}><ChevronRight size={16} className={editingSubId === sub.id ? 'rotate-90' : ''}/></button>
                             </div>
 
                             {editingSubId === sub.id && (
-                              <SubtopicSettingsPanel sub={sub} course={course} linkData={linkData} setLinkData={setLinkData} prereqSelection={prereqSelection} setPrereqSelection={setPrereqSelection} handleReplacementFile={handleReplacementFile} saveTopicSettings={saveTopicSettings} />
+                              <SubtopicSettingsPanel sub={sub} course={course} linkData={linkData} setLinkData={setLinkData} prereqBusy={prereqBusy} onPrerequisiteToggle={onPrerequisiteToggle} handleReplacementFile={handleReplacementFile} />
                             )}
                           </div>
                         ))}
+                        {draggingSubtopicId && (
+                          <div
+                            className="h-4 w-full cursor-copy rounded transition-colors hover:bg-blue-100 dark:hover:bg-blue-900/40"
+                            onDragOver={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                            }}
+                            onDrop={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              const subtopicId = e.dataTransfer.getData('subtopicId');
+                              const targetIndex = (topic.subtopics || []).filter(
+                                (sub: any) => sub.id !== subtopicId
+                              ).length;
+                              void performMove(subtopicId, topic.id, targetIndex);
+                            }}
+                          />
+                        )}
                         {/* #5: related concepts (Wikidata/DBpedia) → candidate subtopics for professor review */}
                         {topic.wikidataId && (
                           <div className="mt-3 rounded-2xl border border-dashed border-red-300 dark:border-red-800 bg-red-50/30 dark:bg-red-900/10 p-3">
@@ -301,7 +336,7 @@ export default function TopicCard({ topic, i, course, editingNameId, editingName
                             </div>
                           </div>
                         ) : (
-                          <button onClick={() => setAddingSubTo(topic.id)} className="mt-3 inline-flex items-center gap-2 text-xs font-bold text-blue-600 hover:underline uppercase tracking-widest">
+                          <button onClick={() => setAddingSubTo(topic.id)} className="mt-2 inline-flex items-center gap-2 text-xs font-bold text-blue-600 hover:underline uppercase tracking-widest">
                             <Plus size={14} /> Add Subtopic / Links
                           </button>
                         )}

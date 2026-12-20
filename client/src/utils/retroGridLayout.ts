@@ -5,6 +5,8 @@ export function computeRetroGridLayout(
   availableWidth: number,
   xPadding: number,
   isSm: boolean,
+  // Optional: only the professor graph passes this (smaller nodes when topics are open). Retro leaves it out.
+  coreNodeSizeOverride?: number,
 ) {
   // 3. Coordinate Calculator
   // Takes a node's number in line (index) and figures out its (x, y) position on a zig-zag grid.
@@ -29,7 +31,7 @@ export function computeRetroGridLayout(
 
   // However, the physical visual boxes (the colored squares) stay fixed sizes 
   // so they don't squish when the syllabus drawer opens.
-  const coreNodeSize = isSm ? 70 : 100;
+  const coreNodeSize = coreNodeSizeOverride ?? (isSm ? 70 : 100);
   const aiNodeSize = coreNodeSize * 0.8;
   const xOffset = xPadding;
 

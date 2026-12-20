@@ -1,0 +1,11 @@
+{
+  "name": "campnode-navigation-measure",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "measure": "node navigationCost.js"
+  },
+  "dependencies": {
+    "playwright": "^1.65.1"
+  }
+}

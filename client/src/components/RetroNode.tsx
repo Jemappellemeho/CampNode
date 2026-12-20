@@ -13,9 +13,11 @@ interface RetroNodeProps {
   isHighlighted?: boolean;
   onClick: () => void;
   children?: ReactNode;
+  // Professor graph only: show the title inside the node under the number.
+  showTitleInside?: boolean;
 }
 
-export default function RetroNode({ px, py, size, variant, label, title, lit, isActive = false, isHighlighted = false, onClick, children }: RetroNodeProps) {
+export default function RetroNode({ px, py, size, variant, label, title, lit, isActive = false, isHighlighted = false, onClick, children, showTitleInside = false }: RetroNodeProps) {
   const tooltipColor =
     variant === 'main'
       ? 'shadow-md border-[#3A9E3F] text-[#3A9E3F] shadow-[0_0_10px_#3A9E3F]'
@@ -37,18 +39,28 @@ export default function RetroNode({ px, py, size, variant, label, title, lit, is
             ${lit ? `retro-node-${variant}` : `retro-node-${variant}-dim`}
             ${isActive ? 'scale-125 !bg-[#3A9E3F] !text-white' : ''}
             ${isHighlighted ? 'scale-110 ring-2 ring-white ring-offset-1' : ''}
+            ${showTitleInside ? 'flex-col gap-1 px-2.5 overflow-hidden' : ''}
           `}
                 >
-                    <span className={`font-bold ${labelSize}`}>{label}</span>
+                    {showTitleInside ? (
+                      <>
+                        <span className="font-bold text-sm leading-none">{label}</span>
+                        <span className="w-full text-[11px] font-semibold normal-case leading-tight text-center line-clamp-4 hyphens-auto">{cleanTitle(title)}</span>
+                      </>
+                    ) : (
+                      <span className={`font-bold ${labelSize}`}>{label}</span>
+                    )}
                 </button>
 
-                {/* Hover Tooltip for Title */}
+                {/* Hover Tooltip for Title (off in the professor graph, where the title is inside the node) */}
+                {!showTitleInside && (
                 <div
                     className={`absolute ${tooltipPos} left-1/2 -translate-x-1/2 w-max max-w-[200px] opacity-0 group-hover:opacity-100 transition-opacity border text-xs sm:text-sm font-bold text-center p-2 rounded-sm pointer-events-none z-50 ${tooltipColor}`}
                     style={{ background: 'var(--cn-page)' }}
                 >
                     {variant === 'ai' ? `[AI SYNC] ${cleanTitle(title)}` : cleanTitle(title)}
                 </div>
+                )}
 
                 {children}
             </div>

@@ -2,7 +2,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import ProfessorGraph from '../components/graph/ProfessorGraph';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Trash2, ChevronLeft, Globe, Lock, List, Network } from 'lucide-react';
+import { Trash2, ChevronLeft, Globe, Lock, List, Network, Undo2, Maximize2, Minimize2 } from 'lucide-react';
 import { api } from '../utils/api';
 import GuideOverlay from '../components/GuideOverlay';
 import { hasSeenGuide, markGuideSeen } from '../utils/guideSession';
@@ -69,13 +69,17 @@ export default function CourseManager() {
     loadSubtopicSuggestions, acceptSuggestion, listViolations, saveTopicSettings,
     handleReplacementFile, clearAttachedPdf, handleTopicDrop, handleSubtopicDrop,
     startEditingName, saveName, deleteTopic,
+    moveBusy, moveMessage, movingSubtopicId, draggingSubtopicId, setDraggingSubtopicId,
+    undoStack, undoLastMove, performMoveForViews, prereqBusy, saveSubtopicPrerequisites,
+    isListFullscreen, listRootRef, openListFullscreen, closeListFullscreen,
+    saveLinks, showUndo,
   } = useCourseManagerTopics({ courseId, course, setCourse, fetchCourse, setReorderError });
   const {
     quizEditorTopic, quizEditorQuestions, setQuizEditorQuestions,
     quizEditorOpen, quizEditorBusy, quizEditorSaving,
     quizEditorIncludesSubtopics, openQuizEditor, generateQuizDraft, closeQuizEditor,
     saveQuizEditor, deleteQuizFromOverview,
-  } = useCourseManagerQuiz({ courseId, fetchCourse });
+  } = useCourseManagerQuiz({ fetchCourse });
 
   useEffect(() => {
     fetchCourse();
@@ -146,6 +150,26 @@ export default function CourseManager() {
   );
 
   const renderResourceOverview = (topic: any) => <ResourceOverview topic={topic} />;
+
+  const undoButton = showUndo ? (
+    <button onClick={() => void undoLastMove()} disabled={moveBusy || undoStack.length === 0}
+      title="Undo the last subtopic move"
+      className="px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 border border-red-500 bg-red-500/10 text-red-600 dark:text-red-400 hover:bg-red-500/20 shadow-[0_0_10px_rgba(239,68,68,0.6)] disabled:opacity-40 disabled:shadow-none disabled:cursor-not-allowed transition-all">
+      <Undo2 size={12} /> Undo move
+    </button>
+  ) : null;
+  const fullscreenMoveMessage = moveMessage ? (
+    <div role="alert" className="fixed top-4 left-1/2 -translate-x-1/2 z-[120] flex items-center gap-2 p-3 rounded-xl bg-amber-100 border border-amber-300 text-amber-800 text-xs font-bold shadow-lg pointer-events-none">
+      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-amber-500 text-[10px] font-black text-black">!</span>{moveMessage}
+    </div>
+  ) : null;
+  const listFullscreenButton = (
+    <button onClick={() => (isListFullscreen ? closeListFullscreen() : openListFullscreen())}
+      title={isListFullscreen ? 'Close full screen (Esc)' : 'Open full screen'}
+      className="flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-black uppercase tracking-wider transition-all border bg-blue-600 border-blue-600 text-white hover:bg-blue-700 shadow-md">
+      {isListFullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}<span>{isListFullscreen ? 'Close' : 'Full screen'}</span>
+    </button>
+  );
 
   const getContentPreviewMeta = (topic: any) => {
     if (!topic?.content) return null;
@@ -237,9 +261,15 @@ export default function CourseManager() {
                   courseTitle={course?.title || 'Course Manager'}
                   topics={course?.topics || []}
                   onDashboardClick={() => navigate('/dashboard')}
+                  performMove={performMoveForViews}
+                  movingSubtopicId={movingSubtopicId}
+                  undoButton={undoButton}
+                  fullscreenMoveMessage={fullscreenMoveMessage}
+                  onRefreshCourse={fetchCourse}
                 />
               ) : (
                 <>
+                  {moveMessage && <div role="alert" className="mb-3 rounded-xl bg-amber-100 border border-amber-300 px-3 py-2 text-xs font-bold text-amber-800">{moveMessage}</div>}
                   {isAddingTopic && (
                     <div className="bg-white dark:bg-gray-800 p-6 rounded-3xl border dark:border-gray-700 shadow-sm mb-4 flex gap-2">
                       <input autoFocus className="flex-1 px-3 py-2 text-sm rounded-lg border dark:bg-gray-900 outline-none dark:text-white" placeholder="New Topic Name..." value={newTopicForm.name} onChange={(e) => setNewTopicForm((prev) => ({ ...prev, name: e.target.value }))} />
@@ -273,6 +303,10 @@ export default function CourseManager() {
                     </div>
                   )}
 
+                  <div ref={listRootRef} className={isListFullscreen ? 'fixed inset-0 z-[100] overflow-y-auto overflow-x-hidden p-6' : ''} style={isListFullscreen ? { backgroundColor: 'var(--cn-page)' } : undefined}>
+                  {isListFullscreen && fullscreenMoveMessage}
+                  {isListFullscreen && <div className="flex items-center justify-end gap-2 mb-3">{undoButton}{listFullscreenButton}</div>}
+                  {!isListFullscreen && <div className="flex justify-end gap-2 mb-3">{undoButton}{listFullscreenButton}</div>}
                   {course.topics?.map((topic: any, i: number) => (
                     <TopicCard
                       key={topic.id}
@@ -307,8 +341,14 @@ export default function CourseManager() {
                       suggestErrorTopic={suggestErrorTopic}
                       handleTopicDrop={handleTopicDrop}
                       handleSubtopicDrop={handleSubtopicDrop}
+                      performMove={performMoveForViews}
+                      draggingSubtopicId={draggingSubtopicId}
+                      setDraggingSubtopicId={setDraggingSubtopicId}
+                      prereqBusy={prereqBusy}
+                      onPrerequisiteToggle={saveSubtopicPrerequisites}
                       handleReplacementFile={handleReplacementFile}
                       saveTopicSettings={saveTopicSettings}
+                      saveSubtopicLinks={saveLinks}
                       clearAttachedPdf={clearAttachedPdf}
                       renderQuizOverview={renderQuizOverview}
                       renderResourceOverview={renderResourceOverview}
@@ -325,6 +365,7 @@ export default function CourseManager() {
                       warnings={listViolations}
                     />
                   ))}
+                  </div>
                   </>
               )}
             </div>

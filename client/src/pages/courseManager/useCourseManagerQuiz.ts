@@ -4,11 +4,10 @@ import { api } from '../../utils/api';
 import { getEmptyQuestion } from './QuizEditorModal';
 
 interface UseCourseManagerQuizOptions {
-  courseId?: string;
   fetchCourse: () => Promise<void>;
 }
 
-export function useCourseManagerQuiz({ courseId, fetchCourse }: UseCourseManagerQuizOptions) {
+export function useCourseManagerQuiz({ fetchCourse }: UseCourseManagerQuizOptions) {
   // Quiz Editor state
   const [quizEditorTopic, setQuizEditorTopic] = useState<any>(null);
   const [quizEditorQuiz, setQuizEditorQuiz] = useState<any>(null);
