@@ -111,8 +111,8 @@ of the nodes and rows after each step.
   shown, and the move can still be undone later.
 - "Undo move" is pressed while a move or an undo is being saved: the button is disabled, nothing happens.
 - The page is reloaded or left: the move history is empty, the saved order stays.
-- A move that did not change the order (a subtopic dropped in the list on the row directly below it) also
-  counts as a move. Undoing it changes nothing visible.
+- A subtopic is dropped in the list at its current place: this does not count as a move, so there is nothing
+  to undo.
 - A moved subtopic, or the topic it came from, was deleted: undoing this move fails. It stays the newest move
   in the history, so older moves cannot be undone in this session either.
 - The topic the subtopic goes back to is closed: the move is undone, but the subtopic is not visible until the

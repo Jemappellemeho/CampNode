@@ -7,6 +7,8 @@ export function computeRetroGridLayout(
   isSm: boolean,
   // Optional: only the professor graph passes this (smaller nodes when topics are open). Retro leaves it out.
   coreNodeSizeOverride?: number,
+  // Optional: only the professor graph passes this. Rows never get taller than in a full row, so few nodes stay near the top.
+  limitRowHeight = false,
 ) {
   // 3. Coordinate Calculator
   // Takes a node's number in line (index) and figures out its (x, y) position on a zig-zag grid.
@@ -27,7 +29,8 @@ export function computeRetroGridLayout(
   // We dynamically stretch or shrink the invisible grid boxes based on screen width.
   const dynamicCellWidth = availableWidth / actualCols;
   const cellWidth = Math.max(120, dynamicCellWidth); 
-  const cellHeight = cellWidth * 0.8; // Keeps a nice 4:5 rectangular ratio
+  const fullRowCellWidth = Math.max(120, availableWidth / cols);
+  const cellHeight = (limitRowHeight ? Math.min(cellWidth, fullRowCellWidth) : cellWidth) * 0.8; // Keeps a nice 4:5 rectangular ratio
 
   // However, the physical visual boxes (the colored squares) stay fixed sizes 
   // so they don't squish when the syllabus drawer opens.

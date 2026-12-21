@@ -66,6 +66,16 @@ export function useCourseManagerTopics({
   const [undoStack, setUndoStack] = useState<{ subtopicId: string; fromParentId: string; fromIndex: number }[]>([]);
   const [prereqBusy, setPrereqBusy] = useState(false);
   const moveBusyRef = useRef(false);
+  const [dropBusyVisible, setDropBusyVisible] = useState(false);
+  const dropBusyTimerRef = useRef<number | null>(null);
+  const showDropBusyMessage = () => {
+    setDropBusyVisible(true);
+    if (dropBusyTimerRef.current !== null) window.clearTimeout(dropBusyTimerRef.current);
+    dropBusyTimerRef.current = window.setTimeout(() => setDropBusyVisible(false), 4000);
+  };
+  useEffect(() => () => {
+    if (dropBusyTimerRef.current !== null) window.clearTimeout(dropBusyTimerRef.current);
+  }, []);
   const moveMessageTimerRef = useRef<number | null>(null);
   const prereqBusyRef = useRef(false);
   const [isListFullscreen, setIsListFullscreen] = useState(false);
@@ -435,14 +445,18 @@ export function useCourseManagerTopics({
   // applied first, then replaced by the renumbered lists the server sends back. If the
   // request fails, nothing was written: we roll the UI back, reload the course and
   // explain why.
-  const handleSubtopicDrop = (srcId: string, targetId: string, targetParentId: string) => {
-    if (!course || !srcId || !targetId || !targetParentId || srcId === targetId) return;
+  const handleSubtopicDrop = (srcId: string, targetParentId: string, dropIndex: number) => {
+    if (!course || !srcId || !targetParentId) return;
     const sourceParent = course.topics.find((topic: any) => topic.subtopics?.some((subtopic: any) => subtopic.id === srcId));
-    const targetParent = course.topics.find((topic: any) => topic.id === targetParentId);
-    const targetIndex = targetParent?.subtopics?.findIndex((subtopic: any) => subtopic.id === targetId);
-    const sourceIndex = sourceParent?.subtopics?.findIndex((subtopic: any) => subtopic.id === srcId);
-    if (!sourceParent || !targetParent || targetIndex === undefined || targetIndex < 0 || sourceIndex === undefined || sourceIndex < 0) return;
-    const finalIndex = targetIndex - (sourceParent.id === targetParent.id && sourceIndex < targetIndex ? 1 : 0);
+    if (!sourceParent) return;
+    const sourceIndex = sourceParent.subtopics.findIndex((subtopic: any) => subtopic.id === srcId);
+    const sameTopic = sourceParent.id === targetParentId;
+    const finalIndex = dropIndex - (sameTopic && sourceIndex < dropIndex ? 1 : 0);
+    if (sameTopic && finalIndex === sourceIndex) return;
+    if (moveBusyRef.current) {
+      showDropBusyMessage();
+      return;
+    }
     void performMove(srcId, targetParentId, finalIndex);
   };
 
@@ -493,6 +507,7 @@ export function useCourseManagerTopics({
     moveBusy, moveMessage, movingSubtopicId, draggingSubtopicId, setDraggingSubtopicId,
     undoStack, undoLastMove, performMoveForViews, prereqBusy, saveSubtopicPrerequisites,
     isListFullscreen, listRootRef, openListFullscreen, closeListFullscreen,
+    dropBusyVisible,
     showUndo: SHOW_UNDO,
   };
 }

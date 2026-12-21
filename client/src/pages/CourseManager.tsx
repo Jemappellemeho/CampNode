@@ -73,6 +73,7 @@ export default function CourseManager() {
     undoStack, undoLastMove, performMoveForViews, prereqBusy, saveSubtopicPrerequisites,
     isListFullscreen, listRootRef, openListFullscreen, closeListFullscreen,
     saveLinks, showUndo,
+    dropBusyVisible,
   } = useCourseManagerTopics({ courseId, course, setCourse, fetchCourse, setReorderError });
   const {
     quizEditorTopic, quizEditorQuestions, setQuizEditorQuestions,
@@ -305,6 +306,12 @@ export default function CourseManager() {
 
                   <div ref={listRootRef} className={isListFullscreen ? 'fixed inset-0 z-[100] overflow-y-auto overflow-x-hidden p-6' : ''} style={isListFullscreen ? { backgroundColor: 'var(--cn-page)' } : undefined}>
                   {isListFullscreen && fullscreenMoveMessage}
+                  {dropBusyVisible && (
+                    <div role="alert" className="fixed top-4 left-1/2 -translate-x-1/2 z-[120] flex items-center gap-2 p-3 rounded-xl bg-amber-100 border border-amber-300 text-amber-800 text-xs font-bold shadow-lg pointer-events-none">
+                      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-amber-500 text-[10px] font-black text-black">!</span>
+                      The last move is still being saved. Please try again in a moment.
+                    </div>
+                  )}
                   {isListFullscreen && <div className="flex items-center justify-end gap-2 mb-3">{undoButton}{listFullscreenButton}</div>}
                   {!isListFullscreen && <div className="flex justify-end gap-2 mb-3">{undoButton}{listFullscreenButton}</div>}
                   {course.topics?.map((topic: any, i: number) => (
@@ -341,7 +348,6 @@ export default function CourseManager() {
                       suggestErrorTopic={suggestErrorTopic}
                       handleTopicDrop={handleTopicDrop}
                       handleSubtopicDrop={handleSubtopicDrop}
-                      performMove={performMoveForViews}
                       draggingSubtopicId={draggingSubtopicId}
                       setDraggingSubtopicId={setDraggingSubtopicId}
                       prereqBusy={prereqBusy}

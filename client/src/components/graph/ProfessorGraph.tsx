@@ -103,7 +103,25 @@ export default function ProfessorGraph({
   undoButton,
   fullscreenMoveMessage,
 }: ProfessorGraphProps) {
-  const [showPrerequisites, setShowPrerequisites] = useState(false);
+  // Prerequisites switch, kept per course in sessionStorage so it survives switching to the list view.
+  const prereqSwitchKey = `profGraphPrerequisites:${courseId}`;
+  const readPrereqSwitch = (key: string): boolean => {
+    try {
+      return sessionStorage.getItem(key) === 'true';
+    } catch {
+      return false;
+    }
+  };
+  const [showPrerequisites, setShowPrerequisites] = useState(() => readPrereqSwitch(prereqSwitchKey));
+  const togglePrerequisites = () => {
+    const next = !showPrerequisites;
+    setShowPrerequisites(next);
+    try {
+      sessionStorage.setItem(prereqSwitchKey, String(next));
+    } catch {
+      // storage unavailable: state still works for this visit
+    }
+  };
   const [shownPrereqNodes, setShownPrereqNodes] = useState<Set<string>>(new Set());
   const togglePrereqNode = (id: string) => {
     setShownPrereqNodes((prev) => {
@@ -184,6 +202,9 @@ export default function ProfessorGraph({
   useEffect(() => {
     setExpandedMap(readExpanded(expandedKey));
   }, [expandedKey]);
+  useEffect(() => {
+    setShowPrerequisites(readPrereqSwitch(prereqSwitchKey));
+  }, [prereqSwitchKey]);
 
   const isSm = rawWidth < 640;
   const xPadding = isSm ? 20 : 50;
@@ -236,7 +257,7 @@ export default function ProfessorGraph({
     coreNodeSize,
     containerWidth,
     containerHeight,
-  } = computeRetroGridLayout(flatNodes, [], cols, availableWidth, xPadding, isSm, nodeSize);
+  } = computeRetroGridLayout(flatNodes, [], cols, availableWidth, xPadding, isSm, nodeSize, true);
 
   const visibleFlowNodes: GraphDropNode[] = flatNodes.flatMap((node) => {
     const point = coordsMap[node.id];
@@ -576,7 +597,7 @@ export default function ProfessorGraph({
           <span>{isFullscreen ? 'Close' : 'Full screen'}</span>
         </button>
         <button
-          onClick={() => setShowPrerequisites(!showPrerequisites)}
+          onClick={togglePrerequisites}
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-black uppercase tracking-wider transition-all border ${
             showPrerequisites
               ? 'bg-amber-500/10 border-amber-500 text-amber-500 shadow-[0_0_8px_rgba(245,197,24,0.3)]'
