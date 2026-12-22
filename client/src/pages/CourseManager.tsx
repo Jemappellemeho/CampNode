@@ -2,15 +2,13 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import ProfessorGraph from '../components/graph/ProfessorGraph';
 import { useParams, useNavigate } from 'react-router-dom';
-import axios from 'axios';
-import { Trash2, ChevronLeft, Globe, Lock, List, Network, Undo2, Maximize2, Minimize2 } from 'lucide-react';
+import { Trash2, ChevronLeft, Globe, Lock, List, Network, Undo2, Maximize2, Minimize2, Brain } from 'lucide-react';
 import { api } from '../utils/api';
 import { moveSubtopic } from '../utils/moveSubtopic';
 import GuideOverlay from '../components/GuideOverlay';
 import { hasSeenGuide, markGuideSeen } from '../utils/guideSession';
 import WikidataSearchField from './courseManager/WikidataSearchField';
 import TopicCard from './courseManager/TopicCard';
-import QuizEditorModal, { getEmptyQuestion } from './courseManager/QuizEditorModal';
 import CourseStatisticsTab from './courseManager/CourseStatisticsTab';
 import { findViolations } from '../utils/prerequisiteViolations';
 import { SHOW_LIST_WARNINGS, SHOW_UNDO } from './courseManager/courseManagerConstants';
@@ -162,15 +160,6 @@ export default function CourseManager() {
   const [editingNameId, setEditingNameId] = useState<string | null>(null);
   const [editingNameValue, setEditingNameValue] = useState('');
 
-  // Quiz Editor state
-  const [quizEditorTopic, setQuizEditorTopic] = useState<any>(null);
-  const [quizEditorQuiz, setQuizEditorQuiz] = useState<any>(null);
-  const [quizEditorQuestions, setQuizEditorQuestions] = useState<any[]>([]);
-  const [quizEditorOpen, setQuizEditorOpen] = useState(false);
-  const [quizEditorBusy, setQuizEditorBusy] = useState(false);
-  const [quizEditorSaving, setQuizEditorSaving] = useState(false);
-  const [quizEditorIncludesSubtopics, setQuizEditorIncludesSubtopics] = useState(false);
-  const quizGenerationController = useRef<AbortController | null>(null);
   const [showGuide, setShowGuide] = useState(false);
 
   const fetchCourse = useCallback(async () => {
@@ -669,201 +658,6 @@ export default function CourseManager() {
     }
   };
 
-  const openQuizEditor = (topic: any, includeSubtopics = false) => {
-    const existingQuiz =
-      Array.isArray(topic.quizzes) && topic.quizzes.length > 0 ? topic.quizzes[0] : null;
-    setQuizEditorIncludesSubtopics(includeSubtopics);
-    setQuizEditorTopic(topic);
-    setQuizEditorQuiz(existingQuiz);
-    setQuizEditorQuestions(
-      Array.isArray(existingQuiz?.questions) && existingQuiz.questions.length > 0
-        ? existingQuiz.questions
-        : [getEmptyQuestion()]
-    );
-    setQuizEditorOpen(true);
-  };
-
-  const generateQuizDraft = async (topic: any, includeSubtopics = false) => {
-    quizGenerationController.current?.abort();
-    const controller = new AbortController();
-    const existingQuiz = Array.isArray(topic?.quizzes) ? topic.quizzes[0] : null;
-    quizGenerationController.current = controller;
-    setQuizEditorTopic(topic);
-    setQuizEditorQuiz(existingQuiz);
-    setQuizEditorQuestions(Array.isArray(existingQuiz?.questions) ? existingQuiz.questions : []);
-    setQuizEditorOpen(true);
-
-    try {
-      setQuizEditorBusy(true);
-      setQuizEditorIncludesSubtopics(includeSubtopics);
-      const res = await api.post(
-        `/topics/${topic.id}/enrich`,
-        { includeSubtopics, draftOnly: true },
-        { signal: controller.signal }
-      );
-      if (controller.signal.aborted) return;
-
-      const updatedTopic = res.data?.topic || topic;
-      const quiz =
-        Array.isArray(updatedTopic?.quizzes) && updatedTopic.quizzes.length > 0
-          ? updatedTopic.quizzes[0]
-          : null;
-      setQuizEditorTopic(updatedTopic);
-      setQuizEditorQuiz(quiz);
-      setQuizEditorQuestions(
-        Array.isArray(quiz?.questions) && quiz.questions.length > 0
-          ? quiz.questions
-          : [getEmptyQuestion()]
-      );
-      setQuizEditorOpen(true);
-      fetchCourse();
-    } catch (err) {
-      if (axios.isCancel(err) || controller.signal.aborted) return;
-      const message = axios.isAxiosError(err)
-        ? err.response?.data?.error || 'AI generation failed.'
-        : 'AI generation failed.';
-      alert(message);
-    } finally {
-      if (quizGenerationController.current === controller) {
-        quizGenerationController.current = null;
-        setQuizEditorBusy(false);
-      }
-    }
-  };
-
-  const closeQuizEditor = () => {
-    quizGenerationController.current?.abort();
-    quizGenerationController.current = null;
-    setQuizEditorBusy(false);
-    setQuizEditorOpen(false);
-  };
-
-  const saveQuizEditor = async () => {
-    if (!quizEditorTopic) return;
-    try {
-      setQuizEditorSaving(true);
-      const questions = quizEditorQuestions
-        .map((question) => ({
-          ...question,
-          question: (question.question || '').trim(),
-          explanation: (question.explanation || '').trim(),
-          points: Number.isFinite(Number(question.points)) ? Number(question.points) : 1,
-          gradingMode:
-            question.type === 'open_answer' &&
-            Array.isArray(question.acceptedAnswers) &&
-            question.acceptedAnswers.length > 1
-              ? question.gradingMode || 'all'
-              : question.gradingMode,
-          partialCreditThreshold: Number.isFinite(Number(question.partialCreditThreshold))
-            ? Math.max(1, Math.round(Number(question.partialCreditThreshold)))
-            : 1,
-        }))
-        .filter((question) => question.question.length > 0);
-
-      if (quizEditorQuiz?.id) {
-        await api.put(`/topics/quizzes/${quizEditorQuiz.id}`, { questions });
-      } else {
-        await api.post(`/quizzes`, { topicId: quizEditorTopic.id, questions });
-      }
-
-      setQuizEditorOpen(false);
-      setQuizEditorTopic(null);
-      setQuizEditorQuiz(null);
-      setQuizEditorQuestions([]);
-      setQuizEditorIncludesSubtopics(false);
-      fetchCourse();
-    } catch {
-      alert('Could not save quiz.');
-    } finally {
-      setQuizEditorSaving(false);
-    }
-  };
-
-  const deleteQuizFromOverview = async (quizId: string) => {
-    if (!quizId || !window.confirm('Delete this quiz permanently?')) return;
-    try {
-      await api.delete(`/topics/quizzes/${quizId}`);
-      fetchCourse();
-    } catch {
-      alert('Could not delete quiz.');
-    }
-  };
-
-  const renderQuizOverview = (topic: any, options: { skipTest?: boolean } = {}) => {
-    const skipTest = Boolean(options.skipTest);
-    const existingQuiz =
-      Array.isArray(topic?.quizzes) && topic.quizzes.length > 0 ? topic.quizzes[0] : null;
-    const questions = Array.isArray(existingQuiz?.questions) ? existingQuiz.questions : [];
-
-    if (!existingQuiz || questions.length === 0) {
-      if (!skipTest) return null;
-      return (
-        <div className="mt-3 rounded-2xl border border-purple-100 bg-purple-50/60 p-4 dark:border-purple-900/40 dark:bg-purple-950/20">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <p className="text-[10px] font-black uppercase tracking-widest text-purple-600 dark:text-purple-300">
-                Skip Quiz Overview
-              </p>
-              <p className="text-xs font-semibold text-gray-600 dark:text-gray-300">
-                Covers this topic and all nested subtopics
-              </p>
-            </div>
-            <button
-              onClick={() => generateQuizDraft(topic, true)}
-              disabled={quizEditorBusy}
-              className="rounded-xl bg-purple-600 px-3 py-2 text-[10px] font-black uppercase text-white disabled:opacity-50"
-            >
-              {quizEditorBusy ? 'Generating...' : 'Generate Quiz'}
-            </button>
-          </div>
-        </div>
-      );
-    }
-
-    return (
-      <div className="mt-3 rounded-2xl border border-purple-100 dark:border-purple-900/40 bg-purple-50/60 dark:bg-purple-950/20 p-4">
-        <div className="flex items-center justify-between gap-3 mb-3">
-          <div>
-            <p className="text-[10px] font-black uppercase tracking-widest text-purple-600 dark:text-purple-300">
-              {skipTest ? 'Skip Quiz Overview' : 'Quiz Overview'}
-            </p>
-            <p className="text-xs font-semibold text-gray-600 dark:text-gray-300">
-              {questions.length} question{questions.length === 1 ? '' : 's'}{' '}
-              {skipTest ? 'covering the full topic tree' : 'ready for review'}
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => openQuizEditor(topic, skipTest)}
-              className="shrink-0 px-3 py-2 rounded-xl bg-white dark:bg-gray-900 border border-purple-200 dark:border-purple-800 text-[10px] font-black uppercase tracking-widest text-purple-600 dark:text-purple-300 hover:bg-purple-100/70 dark:hover:bg-purple-900/30 transition-colors"
-            >
-              Review Quiz
-            </button>
-            <button
-              onClick={() => deleteQuizFromOverview(existingQuiz.id)}
-              title="Delete quiz"
-              aria-label="Delete quiz"
-              className="rounded-xl p-2 text-gray-400 transition-colors hover:bg-red-50 hover:text-red-500 dark:hover:bg-red-950/20"
-            >
-              <Trash2 size={14} />
-            </button>
-          </div>
-        </div>
-        <div className="space-y-2">
-          {questions.slice(0, 2).map((question: any, index: number) => (
-            <div key={`${topic.id}-quiz-preview-${index}`} className="rounded-xl bg-white/80 dark:bg-gray-900/50 border border-white/70 dark:border-gray-800 px-3 py-2">
-              <p className="text-[10px] font-black uppercase tracking-widest text-gray-400 mb-1">{question.type?.replace('_', ' ') || 'Question'}</p>
-              <p className="text-xs font-semibold text-gray-700 dark:text-gray-200 line-clamp-2">{question.question}</p>
-            </div>
-          ))}
-          {questions.length > 2 && (
-            <p className="text-[10px] font-bold uppercase tracking-widest text-gray-400">+ {questions.length - 2} more questions inside</p>
-          )}
-        </div>
-      </div>
-    );
-  };
-
   const renderResourceOverview = (topic: any) => {
     const items = [
       topic.videoUrl ? { label: 'Video', value: topic.videoUrl, tone: 'text-red-500' } : null,
@@ -1023,6 +817,7 @@ export default function CourseManager() {
                 <div className="flex items-center gap-2">
                   {nodesViewMode === 'list' && undoButton}
                   {nodesViewMode === 'list' && listFullscreenButton}
+                  <button onClick={() => navigate(`/prof/course/${courseId}/quizzes`)} className="flex items-center gap-1.5 bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-xl font-bold text-xs uppercase shadow-md"><Brain size={14} /> Tests</button>
                   <button onClick={() => setIsAddingTopic(true)} className="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-xl font-bold text-xs uppercase shadow-md">+ Add Topic</button>
                 </div>
               </div>
@@ -1141,11 +936,8 @@ export default function CourseManager() {
                       saveTopicSettings={saveTopicSettings}
                       saveSubtopicLinks={saveLinks}
                       clearAttachedPdf={clearAttachedPdf}
-                      renderQuizOverview={renderQuizOverview}
                       renderResourceOverview={renderResourceOverview}
                       getContentPreviewMeta={getContentPreviewMeta}
-                      openQuizEditor={openQuizEditor}
-                      generateQuizDraft={generateQuizDraft}
                       loadSubtopicSuggestions={loadSubtopicSuggestions}
                       acceptSuggestion={acceptSuggestion}
                       addSubtopic={addSubtopic}
@@ -1162,19 +954,6 @@ export default function CourseManager() {
             </div>
           )}
         </main>
-
-        <QuizEditorModal
-          open={quizEditorOpen}
-          topic={quizEditorTopic}
-          includesSubtopics={quizEditorIncludesSubtopics}
-          busy={quizEditorBusy}
-          saving={quizEditorSaving}
-          questions={quizEditorQuestions}
-          setQuestions={setQuizEditorQuestions}
-          onClose={closeQuizEditor}
-          onSave={saveQuizEditor}
-          onGenerateDraft={generateQuizDraft}
-        />
 
         {showGuide && (
           <GuideOverlay

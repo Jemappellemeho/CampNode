@@ -8,6 +8,7 @@ import Register from "./pages/Register";
 import Dashboard from "./pages/Dashboard";
 import Profile from "./pages/Profile";
 import CourseManager from "./pages/CourseManager";
+import QuizGenerator from "./pages/QuizGenerator";
 
 import Retro from "./pages/Retro";
 import Quiz from "./pages/Quiz";
@@ -49,6 +50,7 @@ function App() {
             
             {/* Administrative Management */}
             <Route path="/prof/course/:courseId" element={<CourseManager />} />
+            <Route path="/prof/course/:courseId/quizzes" element={<QuizGenerator />} />
             
             {/* Evaluation Module */}
             <Route path="/quiz/:topicId" element={<Quiz />} />

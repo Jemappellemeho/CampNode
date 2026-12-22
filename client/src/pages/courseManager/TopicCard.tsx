@@ -3,11 +3,17 @@ import {
   Plus, Trash2, GripVertical,
   X, ChevronRight, ChevronDown, Sparkles, Edit2,
 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import WikidataSearchField from './WikidataSearchField';
 import TopicSettingsPanel from './TopicSettingsPanel';
 import SubtopicSettingsPanel from './SubtopicSettingsPanel';
 import { cleanTitle } from '../../utils/cleanTitle'
 import { violationText, type Violation } from '../../utils/prerequisiteViolations';
+import { QuizKindPill } from '../quizGenerator/QuizKindBadge';
+
+// A topic counts as having a test when its quiz has at least one question.
+const hasQuiz = (topic: any) =>
+  Array.isArray(topic?.quizzes) && Array.isArray(topic.quizzes[0]?.questions) && topic.quizzes[0].questions.length > 0;
 
 interface TopicCardProps {
   topic: any;
@@ -50,11 +56,8 @@ interface TopicCardProps {
   saveTopicSettings: (topicId: string) => void;
   saveSubtopicLinks: (topicId: string) => void;
   clearAttachedPdf: (topicId: string) => void;
-  renderQuizOverview: (topic: any, options?: { skipTest?: boolean }) => React.ReactNode;
   renderResourceOverview: (topic: any) => React.ReactNode;
   getContentPreviewMeta: (topic: any) => { title: string; actionOpen: string; actionClosed: string } | null;
-  openQuizEditor: (topic: any, includeSubtopics?: boolean) => void;
-  generateQuizDraft: (topic: any, includeSubtopics?: boolean) => void;
   loadSubtopicSuggestions: (topic: any) => void;
   acceptSuggestion: (topic: any, suggestion: any) => void;
   addSubtopic: (parentId: string) => void;
@@ -65,7 +68,7 @@ interface TopicCardProps {
     warnings: Violation[];
 }
 
-export default function TopicCard({ topic, i, course, editingNameId, editingNameValue, setEditingNameValue, setEditingNameId, saveName, startEditingName, deleteTopic, expandedMainTopics, setExpandedMainTopics, expandedTopics, setExpandedTopics, editingSubId, setEditingSubId, linkData, setLinkData, prereqSelection, setPrereqSelection, addingSubTo, setAddingSubTo, newSubForm, setNewSubForm, newSubWikiQuery, newSubWikiResults, suggestLoadingTopic, suggestionsByTopic, suggestErrorTopic, handleTopicDrop, handleSubtopicDrop, performMove, draggingSubtopicId, setDraggingSubtopicId, prereqBusy, onPrerequisiteToggle, handleReplacementFile, saveTopicSettings, saveSubtopicLinks, clearAttachedPdf, renderQuizOverview, renderResourceOverview, getContentPreviewMeta, openQuizEditor, generateQuizDraft, loadSubtopicSuggestions, acceptSuggestion, addSubtopic, searchWiki, selectWikiResult, setNewSubWikiQuery, setNewSubWikiResults, warnings }: TopicCardProps) {
+export default function TopicCard({ topic, i, course, editingNameId, editingNameValue, setEditingNameValue, setEditingNameId, saveName, startEditingName, deleteTopic, expandedMainTopics, setExpandedMainTopics, expandedTopics, setExpandedTopics, editingSubId, setEditingSubId, linkData, setLinkData, prereqSelection, setPrereqSelection, addingSubTo, setAddingSubTo, newSubForm, setNewSubForm, newSubWikiQuery, newSubWikiResults, suggestLoadingTopic, suggestionsByTopic, suggestErrorTopic, handleTopicDrop, handleSubtopicDrop, performMove, draggingSubtopicId, setDraggingSubtopicId, prereqBusy, onPrerequisiteToggle, handleReplacementFile, saveTopicSettings, saveSubtopicLinks, clearAttachedPdf, renderResourceOverview, getContentPreviewMeta, loadSubtopicSuggestions, acceptSuggestion, addSubtopic, searchWiki, selectWikiResult, setNewSubWikiQuery, setNewSubWikiResults, warnings }: TopicCardProps) {
   const warnedIds = new Set(warnings.map((v) => v.itemId));
   const topicCollapsed = !expandedMainTopics[topic.id];
   // Like the graph: the more main topics are open, the more compact closed subtopic rows get (font sizes unchanged).
@@ -111,6 +114,11 @@ export default function TopicCard({ topic, i, course, editingNameId, editingName
             <div className="flex items-center gap-2 group/title w-full">
               <span className="shrink-0 text-[10px] font-bold text-blue-600 dark:text-blue-400">{i + 1}</span>
               <h3 className="text-base dark:text-white">{cleanTitle(topic.name)}</h3>
+              {hasQuiz(topic) && (
+                <Link to={`/prof/course/${course.id}/quizzes`} title="This topic has a test. Open the Tests page." className="shrink-0">
+                  <QuizKindPill kind="topic" label="Quiz" />
+                </Link>
+              )}
               {topicHasWarning && (
                 <>
                   <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-amber-500 text-[10px] font-black text-black shadow" title={warnTitle(topic)}>!</span>
@@ -131,9 +139,6 @@ export default function TopicCard({ topic, i, course, editingNameId, editingName
 
                   {expandedMainTopics[topic.id] && (
                     <div className="animate-in fade-in slide-in-from-top-2 duration-200">
-                      {/* Remove the quiz box's own top margin here only (quiz code unchanged). */}
-                      <div className="[&>div]:mt-0">{renderQuizOverview(topic, { skipTest: true })}</div>
-
                       {topic.content && getContentPreviewMeta(topic) && (
                         <div className="ml-6 mb-6 pl-4 border-l-2 border-gray-100 dark:border-gray-800 relative">
                           <div className="flex items-center justify-between mb-2">
@@ -218,12 +223,15 @@ export default function TopicCard({ topic, i, course, editingNameId, editingName
                                   <div className="flex items-center gap-2 group/subtitle">
                                     <span className="shrink-0 text-[10px] font-bold text-blue-600 dark:text-blue-400">{i + 1}.{sIdx + 1}</span>
                                     <p className="font-bold dark:text-white text-sm">{cleanTitle(sub.name)}</p>
+                                    {hasQuiz(sub) && (
+                                      <Link to={`/prof/course/${course.id}/quizzes`} title="This subtopic has a test. Open the Tests page." className="shrink-0">
+                                        <QuizKindPill kind="topic" label="Quiz" />
+                                      </Link>
+                                    )}
                                     {warnedIds.has(sub.id) && (
                                       <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-amber-500 text-[10px] font-black text-black shadow" title={warnTitle(sub)}>!</span>
                                     )}
                                     <button onClick={() => startEditingName(sub.id, sub.name)} className="text-gray-400 hover:text-blue-600 transition-colors p-1"><Edit2 size={12} /></button>                                   <button onClick={() => deleteTopic(sub.id)} className="text-gray-400 hover:text-red-500 transition-colors p-1"><Trash2 size={12} /></button>
-                                    <button onClick={() => openQuizEditor(sub)} className="text-gray-400 hover:text-purple-600 transition-colors p-1 text-[10px] font-black uppercase">Quiz</button>
-                                    <button onClick={() => generateQuizDraft(sub)} className="text-gray-400 hover:text-purple-600 transition-colors p-1 text-[10px] font-black uppercase">AI Quiz</button>
                                     {/* Saves the resource fields of the open settings panel (prerequisites save on their own). */}
                                     {editingSubId === sub.id && (
                                       <button onClick={() => saveSubtopicLinks(sub.id)} className="bg-blue-600 text-white px-4 py-1.5 rounded-lg text-[10px] font-black uppercase shadow-md">Save</button>
@@ -232,7 +240,6 @@ export default function TopicCard({ topic, i, course, editingNameId, editingName
                                 )}
                                 {sub.aiSuggested && <span className="text-[9px] font-black text-red-500 uppercase flex items-center gap-1 mt-1"><Sparkles size={10} /> AI Suggestion</span>}
                                 {editingSubId === sub.id && renderResourceOverview(sub)}
-                                {renderQuizOverview(sub)}
                               </div>
                               <button onClick={() => {
                                 setEditingSubId(editingSubId === sub.id ? null : sub.id);
