@@ -37,10 +37,14 @@ RAG_Dokumentation.md
 
 # Docs
 handoff.md
+/docs/**/*.md
+
 
 # RAG-Evaluation: Kursmaterial, Laufprotokolle und Bewertungen bleiben lokal
 /data/
 /runs/
 /ratings/
 assumptions.md
-!docs/**/*.md
+
+# Eigene Doku bleibt lokal
+/docs/
