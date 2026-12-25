@@ -6,6 +6,7 @@
     "dev": "nodemon src/server.js",
     "start": "node src/server.js",
     "seed:test-course": "node prisma/seedTestCourse.js",
+    "test:wfp2-baseline": "sh tests/wfp2/run.sh",
     "check:subtopic-move": "node scripts/checkSubtopicMove.js"
   },
   "dependencies": {
