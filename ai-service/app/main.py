@@ -62,8 +62,8 @@ def ask_ai(request: AskRequest, x_internal_secret: str | None = Header(default=N
         question_id=request.question_id,
     )
 
-    # Das Ergebnis (Antwort + Quellen) wird automatisch als JSON zurückgeschickt
-    return result
+    # Nur Antwort und Quellen zurückschicken. Dieses Format nutzen Chat und Quiz-Erzeugung.
+    return {"answer": result["answer"], "sources": result["sources"]}
 
 
 class IngestRequest(BaseModel):

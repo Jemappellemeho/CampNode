@@ -100,6 +100,20 @@ services:
       VECTOR_STORE: ${VECTOR_STORE:-supabase}
       RAG_DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
 
+      # Stellschrauben des RAG-Systems (leer = Standardwert aus app/settings.py)
+      LLM_API: ${LLM_API:-openai}
+      EMBED_PREFIX: ${EMBED_PREFIX:-}
+      RETRIEVAL: ${RETRIEVAL:-}
+      CHUNK_SIZE_WORDS: ${CHUNK_SIZE_WORDS:-}
+      TOP_K: ${TOP_K:-}
+      THRESHOLD: ${THRESHOLD:-}
+      SELF_HEALING: ${SELF_HEALING:-}
+      PROMPT_ID: ${PROMPT_ID:-}
+      TEMPERATURE: ${TEMPERATURE:-}
+      SEED: ${SEED:-}
+      NUM_CTX: ${NUM_CTX:-}
+      NUM_PREDICT: ${NUM_PREDICT:-}
+
       # Protokoll für Versuche (leer = aus)
       RUN_LOG_DIR: ${RUN_LOG_DIR:-}
       CONFIG_ID: ${CONFIG_ID:-default}

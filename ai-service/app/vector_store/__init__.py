@@ -4,10 +4,13 @@ Wählt aus, wo Textabschnitte gespeichert und gesucht werden.
 Beide Speicher haben dieselben Methoden. Der übrige Code ruft nur diese auf
 und muss nicht wissen, welcher Speicher dahinter steckt:
 
-    add_document(course_id, title, chunks)       Dokument mit Abschnitten speichern
-    search(course_id, embedding, limit)          ähnlichste Abschnitte finden
-    get_topics(course_id)                        Kursthemen aus der Plattform lesen
-    list_courses()                               Kurse aus der Plattform lesen
+    has_document(...)      ist dieser Inhalt schon gespeichert?
+    add_document(...)      Dokument mit Abschnitten speichern
+    search(...)            ähnlichste Abschnitte finden
+    get_topics(...)        Kursthemen aus der Plattform lesen
+    list_courses()         Kurse aus der Plattform lesen
+
+Bilder, list_chunks und getrennte Suchbestände gibt es nur im lokalen Speicher.
 """
 
 from functools import lru_cache
@@ -36,6 +39,6 @@ def get_store():
     if config.VECTOR_STORE == "postgres":
         _require(RAG_DATABASE_URL=config.RAG_DATABASE_URL)
         from .postgres_store import PostgresStore
-        return PostgresStore(config.RAG_DATABASE_URL, config.AI_EMBED_MODEL)
+        return PostgresStore(config.RAG_DATABASE_URL)
 
     raise RuntimeError(f"VECTOR_STORE='{config.VECTOR_STORE}' ist unbekannt. Erlaubt: supabase, postgres")

@@ -2,7 +2,7 @@
 
 import requests
 
-from .config import AI_BASE_URL
+from .llm import ollama_url
 
 UNKNOWN = {"model_digest": None, "quantization": None, "server_version": None}
 
@@ -13,14 +13,13 @@ def get_model_info(model: str) -> dict:
     Der Digest (Fingerabdruck) ist dagegen eindeutig und macht Läufe nachvollziehbar.
     Antwortet kein Ollama, bleiben die Werte leer. Es wird nie geraten.
     """
-    ollama_url = (AI_BASE_URL or "").rstrip("/").removesuffix("/v1")
     # Ollama ergänzt bei Namen ohne Tag automatisch ":latest".
     full_name = model if ":" in model else f"{model}:latest"
 
     try:
-        version = requests.get(f"{ollama_url}/api/version", timeout=2)
+        version = requests.get(f"{ollama_url()}/api/version", timeout=2)
         version.raise_for_status()
-        tags = requests.get(f"{ollama_url}/api/tags", timeout=2)
+        tags = requests.get(f"{ollama_url()}/api/tags", timeout=2)
         tags.raise_for_status()
         entry = next((m for m in tags.json()["models"] if m["name"] == full_name), {})
         return {

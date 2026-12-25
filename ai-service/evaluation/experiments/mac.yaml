@@ -1,0 +1,18 @@
+# Funktionstest am Mac: nur das kleine Modell. Zeiten daraus nicht für die Arbeit verwenden.
+
+defaults:
+  embed_model: nomic-embed-text
+  embed_prefix: true
+  chunk_size_words: 150
+  top_k: 3
+  threshold: null        # erst mit Entwicklungsfragen festlegen: python -m evaluation.threshold
+  self_healing: false
+  prompt_id: p1
+  temperature: 0
+  seed: 42
+  num_ctx: 4096
+  num_predict: 512
+
+configs:
+  - {id: qwen3b_c0, chat_model: "qwen2.5:3b-instruct-q4_K_M", retrieval: false}
+  - {id: qwen3b_c1, chat_model: "qwen2.5:3b-instruct-q4_K_M", retrieval: true}

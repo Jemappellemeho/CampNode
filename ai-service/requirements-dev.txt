@@ -1,4 +1,9 @@
-# Zusätzlich für die Tests: pip install -r requirements-dev.txt
+# Zusätzlich für Tests und Evaluation: pip install -r requirements-dev.txt
 -r requirements.txt
 pytest==9.2.0
 httpx==0.28.1
+# Evaluation: Experimente (YAML), Bewertungsbögen (Excel), Grafikspeicher, Beispielkurs (PDF)
+PyYAML==6.0.5
+openpyxl==3.1.5
+nvidia-ml-py==13.620.70
+reportlab==5.2.0

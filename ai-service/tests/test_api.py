@@ -11,7 +11,8 @@ HEADERS = {"X-Internal-Secret": "geheim"}
 
 @pytest.fixture
 def client(monkeypatch, use_store):
-    store = use_store(FakeStore())
+    store = FakeStore()
+    use_store(store)
     # main.py öffnet den Speicher beim Laden, deshalb vorher ersetzen.
     monkeypatch.setattr(vector_store, "get_store", lambda: store)
     from app.main import app

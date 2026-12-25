@@ -9,6 +9,9 @@ import pytest
 from conftest import fake_embedding
 
 from app import config, vector_store
+from app.settings import RagSettings
+
+SETTINGS = RagSettings(embed_model="test-embed")
 
 
 @pytest.fixture(autouse=True)
@@ -45,14 +48,14 @@ def test_supabase_calls(monkeypatch):
     monkeypatch.setattr(supabase_store, "create_client", lambda url, key: client)
     store = supabase_store.SupabaseStore("url", "key")
 
-    store.add_document("kurs", "VO01", [{"content": "Text", "embedding": [1.0]}])
+    store.add_document("kurs", "VO01", [{"content": "Text", "embedding": [1.0]}], SETTINGS, "hash")
     inserts = [call.args[0] for call in client.table.return_value.insert.call_args_list]
     assert inserts == [
         {"course_id": "kurs", "title": "VO01", "source_type": "text", "approved": True},
         {"course_id": "kurs", "source_id": "s1", "content": "Text", "chunk_index": 0, "embedding": [1.0]},
     ]
 
-    store.search("kurs", [1.0], 3)
+    store.search("kurs", [1.0], SETTINGS)
     client.rpc.assert_called_once_with(
         "match_ai_chunks", {"query_embedding": [1.0], "match_count": 3, "p_course_id": "kurs"})
 
@@ -66,36 +69,55 @@ def chunk(text):
 @pytest.fixture
 def store(database_url):
     from app.vector_store.postgres_store import PostgresStore
-    return PostgresStore(database_url, "test-embed")
+    return PostgresStore(database_url)
+
+
+def titles(store, course_id, settings=SETTINGS):
+    return [hit["title"] for hit in store.search(course_id, fake_embedding("Licht"), settings)]
 
 
 def test_search_order_limit_and_similarity(store, course_id):
-    store.add_document(course_id, "VO01", [chunk("Datenbank Tabelle"), chunk("Fotosynthese Licht"), chunk("Licht")])
-    hits = store.search(course_id, fake_embedding("Fotosynthese Licht"), 2)
+    chunks = [chunk("Datenbank Tabelle"), chunk("Fotosynthese Licht"), chunk("Licht")]
+    store.add_document(course_id, "VO01", chunks, SETTINGS, "h1")
+    hits = store.search(course_id, fake_embedding("Fotosynthese Licht"), RagSettings(embed_model="test-embed", top_k=2))
     assert [hit["content"] for hit in hits] == ["Fotosynthese Licht", "Licht"]
-    assert hits[0]["similarity"] == pytest.approx(1.0)
-    assert hits[0]["title"] == "VO01"
+    assert hits[0]["similarity"] == pytest.approx(1.0) and hits[0]["title"] == "VO01"
 
 
 def test_search_ignores_other_courses(store, course_id):
-    store.add_document(course_id, "VO01", [chunk("Licht")])
-    assert store.search(course_id + "-anderer", fake_embedding("Licht"), 3) == []
+    store.add_document(course_id, "VO01", [chunk("Licht")], SETTINGS, "h1")
+    assert titles(store, course_id + "-anderer") == []
 
 
-def test_search_ignores_other_embedding_models(store, course_id, database_url):
-    from app.vector_store.postgres_store import PostgresStore
+def test_search_ignores_other_indexes(store, course_id):
     # Absichtlich andere Vektorlänge: Ein Vergleich würde in der Datenbank einen Fehler auslösen.
-    PostgresStore(database_url, "anderes").add_document(course_id, "Alt", [{"content": "x", "embedding": [1.0, 2.0]}])
-    store.add_document(course_id, "Neu", [chunk("Licht")])
-    assert [hit["title"] for hit in store.search(course_id, fake_embedding("Licht"), 3)] == ["Neu"]
+    other = RagSettings(embed_model="anderes")
+    store.add_document(course_id, "Alt", [{"content": "x", "embedding": [1.0, 2.0]}], other, "h1")
+    store.add_document(course_id, "Neu", [chunk("Licht")], SETTINGS, "h1")
+    assert titles(store, course_id) == ["Neu"]
+    assert titles(store, course_id, RagSettings(embed_model="test-embed", chunk_size_words=80)) == []
 
 
-def test_failed_document_leaves_nothing(store, course_id, database_url):
+def test_images_only_appear_under_c2(store, course_id):
+    store.add_document(course_id, "Text", [chunk("Licht")], SETTINGS, "h1")
+    store.add_document(course_id, "Bild", [chunk("Licht")], SETTINGS, "h1", kind="image_description")
+    assert titles(store, course_id) == ["Text"]
+    assert sorted(titles(store, course_id, RagSettings(embed_model="test-embed", include_images=True))) == ["Bild", "Text"]
+
+
+def test_duplicates_and_new_versions(store, course_id):
+    store.add_document(course_id, "VO.pdf", [chunk("Licht alt")], SETTINGS, "h1")
+    store.add_document(course_id, "VO.pdf", [chunk("Licht alt")], SETTINGS, "h1")
+    assert store.has_document(course_id, "h1", SETTINGS)
+    assert len(store.list_chunks(course_id, SETTINGS)) == 1
+    store.add_document(course_id, "VO.pdf", [chunk("Licht neu")], SETTINGS, "h2", replace_same_title=True)
+    assert [c["content"] for c in store.list_chunks(course_id, SETTINGS)] == ["Licht neu"]
+
+
+def test_failed_document_leaves_nothing(store, course_id):
     with pytest.raises(psycopg.Error):
-        store.add_document(course_id, "Kaputt", [chunk("Licht"), {"content": None, "embedding": [1.0]}])
-    with psycopg.connect(database_url) as connection:
-        count = connection.execute("SELECT count(*) FROM rag.sources WHERE course_id = %s", (course_id,)).fetchone()[0]
-    assert count == 0
+        store.add_document(course_id, "Kaputt", [chunk("Licht"), {"content": None, "embedding": [1.0]}], SETTINGS, "h1")
+    assert not store.has_document(course_id, "h1", SETTINGS)
 
 
 def test_works_without_platform_tables(store):
@@ -106,5 +128,5 @@ def test_works_without_platform_tables(store):
 def test_local_mode_does_not_load_supabase(database_url):
     code = "import sys, app.main; assert 'supabase' not in sys.modules"
     env = {"VECTOR_STORE": "postgres", "RAG_DATABASE_URL": database_url, "AI_API_KEY": "x",
-           "AI_BASE_URL": "http://127.0.0.1:1/v1", "INTERNAL_AI_SECRET": "x"}
+           "AI_BASE_URL": "http://127.0.0.1:1/v1", "INTERNAL_AI_SECRET": "x", "LLM_API": "openai", "NUM_CTX": ""}
     subprocess.run([sys.executable, "-c", code], env=env, check=True)

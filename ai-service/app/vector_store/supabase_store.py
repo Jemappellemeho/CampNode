@@ -2,12 +2,23 @@
 
 from supabase import create_client, Client
 
+from ..settings import RagSettings
+
 
 class SupabaseStore:
     def __init__(self, url: str, key: str):
         self.client: Client = create_client(url, key)
 
-    def add_document(self, course_id: str, title: str, chunks: list[dict]):
+    def has_document(self, course_id: str, content_hash: str, settings: RagSettings, kind: str = "text") -> bool:
+        # Die gehosteten Tabellen kennen keinen Fingerabdruck. Verhalten bleibt wie bisher.
+        return False
+
+    def add_document(self, course_id: str, title: str, chunks: list[dict], settings: RagSettings,
+                     content_hash: str, kind: str = "text", page_kind: str | None = None,
+                     replace_same_title: bool = False):
+        if kind != "text" or replace_same_title:
+            raise RuntimeError("Dateien und Bilder werden nur mit VECTOR_STORE=postgres unterstützt")
+
         source_response = self.client.table("ai_sources").insert({
             "course_id": course_id,
             "title": title,
@@ -25,13 +36,15 @@ class SupabaseStore:
                 "embedding": chunk["embedding"]
             }).execute()
 
-    def search(self, course_id: str, embedding: list[float], limit: int) -> list[dict]:
+    def search(self, course_id: str, embedding: list[float], settings: RagSettings) -> list[dict]:
+        if settings.include_images:
+            raise RuntimeError("Bilder werden nur mit VECTOR_STORE=postgres unterstützt")
         # match_ai_chunks ist eine SQL-Funktion, die direkt in Supabase angelegt wurde.
         response = self.client.rpc(
             "match_ai_chunks",
             {
                 "query_embedding": embedding,
-                "match_count": limit,
+                "match_count": settings.top_k,
                 "p_course_id": course_id
             }
         ).execute()

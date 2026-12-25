@@ -10,8 +10,12 @@ load_dotenv()
 # A1: Diese Namen spiegeln exakt docker-compose.yml / die Root-.env.example.
 AI_API_KEY = os.getenv("AI_API_KEY")
 AI_BASE_URL = os.getenv("AI_BASE_URL")
-AI_CHAT_MODEL = os.getenv("AI_CHAT_MODEL", "mistral")
-AI_EMBED_MODEL = os.getenv("AI_EMBED_MODEL", "nomic-embed-text")
+# Modellnamen und alle Stellschrauben des RAG-Systems stehen in settings.py.
+
+# Über welche Schnittstelle wird das Modell angesprochen?
+#   "openai" = OpenAI-kompatibel (Standard, funktioniert mit jedem Anbieter)
+#   "ollama" = Ollama direkt; nur hier wirken NUM_CTX und genaue Zeitmessung
+LLM_API = (os.getenv("LLM_API") or "openai").strip().lower()
 
 # A4: Shared Secret. Das Node-Backend schickt diesen Wert im Header "X-Internal-Secret".
 # Ist er gesetzt, weist der Service Anfragen ohne gültiges Secret mit 401 ab.
