@@ -1,122 +1,121 @@
+"""Kern des RAG-Systems: passende Textabschnitte suchen und damit die Frage beantworten."""
+
+import time
+
 from openai import OpenAI
-from .config import (
-    AI_API_KEY,
-    AI_BASE_URL,
-    AI_CHAT_MODEL,
-    AI_EMBED_MODEL,
-    SUPABASE_URL,
-    SUPABASE_SERVICE_ROLE_KEY,
-)
-from supabase import create_client, Client
+
+from .config import AI_API_KEY, AI_BASE_URL, AI_CHAT_MODEL, AI_EMBED_MODEL
 from .prompts import ANSWER_PROMPT
+from .run_log import log_answer
+from .vector_store import get_store
 
+TOP_K = 3
+TEMPERATURE = 0.3  # Niedrige Temperatur = weniger erfinden, strikt an Fakten halten
+NO_MATERIAL_ANSWER = "Im verfügbaren Kursmaterial gibt es dazu nicht genug Informationen."
 
-# 1. OpenAI-kompatiblen Client (Uni self-hosted Mistral) und Supabase vorbereiten.
-# A2: Provider/URL/Modelle kommen vollständig aus der Config — kein Gemini-Hardcoding mehr.
+# OpenAI-kompatibler Client. Ollama und der Uni-Server sprechen dieselbe Schnittstelle.
+# A2: Provider/URL/Modelle kommen vollständig aus der Config.
 openai_client = OpenAI(
     api_key=AI_API_KEY,
     base_url=AI_BASE_URL,
 )
-supabase: Client = create_client(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
 
 
 def create_embedding(text: str):
     """
     Wandelt einen Text in einen Vektor (Zahlenreihe) um.
     """
-
     # Zeilenumbrüche entfernen für ein sauberes Embedding-Eingabeformat
     clean_text = text.replace("\n", " ")
 
-    # API Aufruf an den konfigurierten Embedding-Endpoint
     response = openai_client.embeddings.create(
         input=[clean_text],
         model=AI_EMBED_MODEL
     )
-
-    # Wir geben nur die Liste von Zahlen zurück
     return response.data[0].embedding
 
 
-def search_chunks(course_id: str, question: str, limit: int = 3):
+def search_chunks(course_id: str, question: str, limit: int = TOP_K):
     """
-    Sucht in Supabase nach den Textabschnitten, die am besten zur Frage passen.
+    Sucht die Textabschnitte, deren Vektoren dem Vektor der Frage am ähnlichsten sind.
     """
-    # 1. Wir verwandeln die Frage in einen Vektor
-    question_embedding = create_embedding(question)
-    
-    # 2. Wir rufen unsere SQL-Funktion in Supabase auf
-    response = supabase.rpc(
-        "match_ai_chunks",
-        {
-            "query_embedding": question_embedding,
-            "match_count": limit,
-            "p_course_id": course_id
-        }
-    ).execute()
-    
-    # 3. Wir geben die gefundenen Abschnitte zurück
-    return response.data
+    return get_store().search(course_id, create_embedding(question), limit)
 
 
-
-def answer_question(course_id: str, question: str):
+def ingest_existing_topics(course_id: str) -> int:
     """
-    Sucht nach Quellen und beantwortet die Frage des Studenten.
+    Self-Healing: Hat ein Kurs noch keine Chunks, werden die vorhandenen Themen-Texte eingelesen.
+    Gibt zurück, wie viele Themen eingelesen wurden.
     """
-    # 1. Wir suchen die besten Textabschnitte in Supabase
-    chunks = search_chunks(course_id, question, limit=3)
-    
-    # Wenn wir keine Chunks in den RAG-Tabellen finden, prüfen wir, ob wir das Material aus den vorhandenen Kursthemen importieren können (Self-Healing)
-    if not chunks:
-        try:
-            print(f"[RAG-Self-Healing] Checking for existing topic contents in database for course_id: {course_id}")
-            # Lade alle Themen mit Textinhalten für diesen Kurs
-            topics_response = supabase.table("Topic").select("name, content").eq("courseId", course_id).not_.is_("content", "null").execute()
-            topics_data = topics_response.data
-            
-            if topics_data:
-                print(f"[RAG-Self-Healing] Found {len(topics_data)} topics with content. Ingesting on-the-fly into RAG tables...")
-                from .ingest import ingest_course_material
-                for topic in topics_data:
-                    if topic.get("content") and topic.get("content").strip():
-                        print(f"[RAG-Self-Healing] Ingesting topic: {topic['name']}")
-                        ingest_course_material(course_id, topic["name"], topic["content"])
-                
-                # Nach dem erfolgreichen Import suchen wir die Chunks erneut!
-                chunks = search_chunks(course_id, question, limit=3)
-                print(f"[RAG-Self-Healing] Rerunning search. Chunks found: {len(chunks) if chunks else 0}")
-        except Exception as e:
-            print(f"[RAG-Self-Healing] Error during on-the-fly ingestion: {e}")
+    from .ingest import ingest_course_material  # Erst hier, weil ingest.py selbst rag.py importiert
 
-    # Wenn wir immer noch nichts finden, sagen wir das sofort (Halluzinations-Schutz!)
-    if not chunks:
-        return {
-            "answer": "Im verfügbaren Kursmaterial gibt es dazu nicht genug Informationen.",
-            "sources": []
-        }
-    
-    # 2. Wir kleben alle gefundenen Texte zu einem großen "Kontext" zusammen
+    count = 0
+    for topic in get_store().get_topics(course_id):
+        if topic.get("content") and topic["content"].strip():
+            print(f"[RAG-Self-Healing] Ingesting topic: {topic['name']}")
+            ingest_course_material(course_id, topic["name"], topic["content"])
+            count += 1
+    return count
+
+
+def generate_answer(question: str, chunks: list[dict]) -> str:
+    """
+    Schickt die Frage zusammen mit den gefundenen Abschnitten an das Sprachmodell.
+    """
     context_text = "\n\n".join([chunk["content"] for chunk in chunks])
-    
-    # Wir sammeln auch die Quellen-Titel, um sie dem Studenten später zu zeigen
-    sources = list(set([f"{chunk['title']} (Seite {chunk['page_number']})" for chunk in chunks]))
-    
-    # 3. Wir füllen unser Prompt-Template mit dem Kontext und der Frage
     prompt = ANSWER_PROMPT.format(context=context_text, question=question)
 
-    # 4. Wir schicken alles an das konfigurierte Chat-Modell (Mistral / OpenAI-kompatibel)
     response = openai_client.chat.completions.create(
         model=AI_CHAT_MODEL,
         messages=[
             {"role": "system", "content": "You are a helpful learning assistant."},
             {"role": "user", "content": prompt}
         ],
-        temperature=0.3 # Niedrige Temperatur = weniger erfinden, strikt an Fakten halten
+        temperature=TEMPERATURE
     )
-    
-    # 5. Wir geben die Antwort und die Quellen zurück
-    return {
-        "answer": response.choices[0].message.content,
-        "sources": sources
-    }
+    return response.choices[0].message.content
+
+
+def answer_question(course_id: str, question: str, run_id: str | None = None,
+                    config_id: str | None = None, question_id: str | None = None):
+    """
+    Beantwortet eine Frage. Die drei IDs sind optional und dienen nur dem Protokoll.
+    """
+    start = time.perf_counter()
+
+    # 1. Passende Abschnitte suchen
+    chunks = search_chunks(course_id, question)
+
+    # 2. Nichts gefunden: Themen-Texte des Kurses nachladen und erneut suchen
+    self_healing_used = False
+    if not chunks:
+        try:
+            self_healing_used = ingest_existing_topics(course_id) > 0
+            if self_healing_used:
+                chunks = search_chunks(course_id, question)
+        except Exception as e:
+            print(f"[RAG-Self-Healing] Error during on-the-fly ingestion: {e}")
+
+    # 3. Antworten. Ohne Abschnitte wird das Modell gar nicht gefragt (Halluzinations-Schutz!)
+    if chunks:
+        result = {
+            "answer": generate_answer(question, chunks),
+            "sources": list(set([f"{chunk['title']} (Seite {chunk['page_number']})" for chunk in chunks]))
+        }
+    else:
+        result = {"answer": NO_MATERIAL_ANSWER, "sources": []}
+
+    # 4. Protokollieren (nur wenn RUN_LOG_DIR gesetzt ist)
+    log_answer(
+        question=question,
+        result=result,
+        chunks=chunks or [],
+        params={"temperature": TEMPERATURE, "top_k": TOP_K},
+        duration_ms=round((time.perf_counter() - start) * 1000),
+        model_called=bool(chunks),
+        self_healing_used=self_healing_used,
+        run_id=run_id,
+        config_id=config_id,
+        question_id=question_id,
+    )
+    return result

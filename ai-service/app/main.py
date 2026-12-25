@@ -1,12 +1,16 @@
 from fastapi import FastAPI, Header, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from .rag import answer_question
 from .ingest import ingest_course_material
 from .config import INTERNAL_AI_SECRET
+from .vector_store import get_store
 
 
 # Initialisiere unsere FastAPI Anwendung
 app = FastAPI(title="CampNode AI Service")
+
+# Speicher sofort öffnen: Fehlt eine Einstellung, startet der Dienst nicht, statt erst bei der ersten Frage zu scheitern.
+get_store()
 
 
 # A4: Schützt /ask und /ingest mit einem Shared Secret.
@@ -37,6 +41,10 @@ def read_root():
 class AskRequest(BaseModel):
     course_id: str
     question: str
+    # Optional, nur für das Protokoll. run_id wird ein Ordnername, daher nur harmlose Zeichen.
+    run_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$")
+    config_id: str | None = None
+    question_id: str | None = None
 
 @app.post("/ask")
 def ask_ai(request: AskRequest, x_internal_secret: str | None = Header(default=None)):
@@ -46,7 +54,13 @@ def ask_ai(request: AskRequest, x_internal_secret: str | None = Header(default=N
     require_internal_secret(x_internal_secret)
 
     # Wir rufen unsere fertige RAG-Funktion auf
-    result = answer_question(request.course_id, request.question)
+    result = answer_question(
+        request.course_id,
+        request.question,
+        run_id=request.run_id,
+        config_id=request.config_id,
+        question_id=request.question_id,
+    )
 
     # Das Ergebnis (Antwort + Quellen) wird automatisch als JSON zurückgeschickt
     return result

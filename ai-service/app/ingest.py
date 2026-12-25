@@ -1,4 +1,8 @@
-from .rag import create_embedding, supabase
+"""Einlesen: Text in Abschnitte teilen, in Vektoren umwandeln, speichern."""
+
+from .rag import create_embedding
+from .vector_store import get_store
+
 
 def chunk_text(text: str, max_words: int = 150):
     """
@@ -11,29 +15,16 @@ def chunk_text(text: str, max_words: int = 150):
         chunks.append(chunk)
     return chunks
 
+
 def ingest_course_material(course_id: str, title: str, content: str):
     """
     Speichert einen Text als neue Quelle und zerteilt ihn in durchsuchbare Chunks.
     """
-    source_response = supabase.table("ai_sources").insert({
-        "course_id": course_id,
-        "title": title,
-        "source_type": "text",
-        "approved": True
-    }).execute()
-    
-    source_id = source_response.data[0]["id"]
-    chunks = chunk_text(content)
-    
-    for index, chunk_content in enumerate(chunks):
-        embedding = create_embedding(chunk_content)
-        
-        supabase.table("ai_chunks").insert({
-            "course_id": course_id,
-            "source_id": source_id,
-            "content": chunk_content,
-            "chunk_index": index,
-            "embedding": embedding
-        }).execute()
-        
+    # Zuerst alle Vektoren berechnen: Fällt das Modell aus, wird nichts halb gespeichert.
+    chunks = [
+        {"content": chunk, "embedding": create_embedding(chunk)}
+        for chunk in chunk_text(content)
+    ]
+    get_store().add_document(course_id, title, chunks)
+
     return {"message": f"Erfolgreich {len(chunks)} Chunks für '{title}' gespeichert!"}
