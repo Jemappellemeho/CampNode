@@ -34,3 +34,17 @@ RAG_Dokumentation.md
 .specify/init-options.json
 .specify/integration.json
 .specify/integrations/claude.manifest.json
+
+# Docs
+handoff.md
+/docs/**/*.md
+
+
+# RAG-Evaluation: Kursmaterial, Laufprotokolle und Bewertungen bleiben lokal
+/data/
+/runs/
+/ratings/
+assumptions.md
+
+# Eigene Doku bleibt lokal
+/docs/

@@ -1,9 +1,15 @@
-fastapi
-uvicorn
-openai
-supabase
-python-dotenv
-pypdf
-requests
-mcp
-
+# Feste Versionen, damit Mac, PC und Docker dasselbe installieren.
+fastapi==0.168.4
+uvicorn==0.58.0
+openai==3.76.1
+supabase==2.34.3
+psycopg[binary]==3.3.11
+pgvector==0.5.1
+python-dotenv==1.2.4
+# Dateien lesen (Lizenzen: BSD/Apache und MIT)
+pypdfium2==5.16.0
+pillow==13.0.0
+python-pptx==1.0.2
+requests==2.34.2
+# Version 2 hat FastMCP umbenannt, mcp_server.py braucht Version 1.
+mcp==1.30.0

@@ -78,6 +78,14 @@ services:
     # Docker-Netz erreichbar; das Backend spricht ihn über http://ai-service:8001 an.
     expose:
       - "8001"
+    # Damit der Container ein Ollama erreicht, das direkt auf dem Rechner läuft.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./runs:/app/runs
     environment:
       # Mistral (Uni self-hosted) — OpenAI-kompatibler Endpoint
       AI_API_KEY: ${AI_API_KEY}
@@ -88,7 +96,30 @@ services:
       # Internes Shared Secret (muss mit dem Backend übereinstimmen)
       INTERNAL_AI_SECRET: ${INTERNAL_AI_SECRET}
 
-      # Supabase für pgvector (Embeddings)
+      # Speicher der Embeddings: supabase (gehostet, Standard) oder postgres (lokal)
+      VECTOR_STORE: ${VECTOR_STORE:-supabase}
+      RAG_DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+
+      # Stellschrauben des RAG-Systems (leer = Standardwert aus app/settings.py)
+      LLM_API: ${LLM_API:-openai}
+      EMBED_PREFIX: ${EMBED_PREFIX:-}
+      RETRIEVAL: ${RETRIEVAL:-}
+      CHUNK_SIZE_WORDS: ${CHUNK_SIZE_WORDS:-}
+      TOP_K: ${TOP_K:-}
+      THRESHOLD: ${THRESHOLD:-}
+      SELF_HEALING: ${SELF_HEALING:-}
+      PROMPT_ID: ${PROMPT_ID:-}
+      TEMPERATURE: ${TEMPERATURE:-}
+      SEED: ${SEED:-}
+      NUM_CTX: ${NUM_CTX:-}
+      NUM_PREDICT: ${NUM_PREDICT:-}
+
+      # Protokoll für Versuche (leer = aus)
+      RUN_LOG_DIR: ${RUN_LOG_DIR:-}
+      CONFIG_ID: ${CONFIG_ID:-default}
+      GIT_COMMIT: ${GIT_COMMIT:-}
+
+      # Nur für VECTOR_STORE=supabase
       SUPABASE_URL: ${SUPABASE_URL}
       SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY}
 

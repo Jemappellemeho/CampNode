@@ -1,5 +1,6 @@
 from mcp.server.fastmcp import FastMCP
-from .rag import answer_question, supabase
+from .rag import answer_question
+from .vector_store import get_store
 
 # Wir erstellen den Server
 mcp = FastMCP("CampNode")
@@ -14,8 +15,7 @@ def ask_course_knowledge(course_id: str, question: str) -> str:
 def list_available_courses() -> str:
     """Zeigt alle verfügbaren Kurse im CampNode-System."""
     try:
-        response = supabase.table("Course").select("id, title").execute()
-        courses = response.data
+        courses = get_store().list_courses()
         if not courses:
             return "Keine Kurse gefunden."
         text = "\n".join([f"- {c['title']} (ID: {c['id']})" for c in courses])
@@ -29,8 +29,7 @@ def get_course_topics(course_id: str) -> str:
     """Zeigt alle Themen, Wikidata-Links und Inhalte eines Kurses an."""
     try:
         print(f"MCP: Fetching topics for course_id: {course_id}")
-        response = supabase.table("Topic").select("name, content, wikipediaTitle").eq("courseId", course_id).execute()
-        topics = response.data
+        topics = get_store().get_topics(course_id)
         print(f"MCP: Found {len(topics) if topics else 0} topics for course {course_id}")
         
         if not topics:
