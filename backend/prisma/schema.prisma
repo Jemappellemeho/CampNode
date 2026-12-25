@@ -67,12 +67,33 @@ model Topic {
 }
 
 model Quiz {
-  id          String       @id @default(uuid())
-  topicId     String
-  questions   Json
-  createdAt   DateTime     @default(now())
-  topic       Topic        @relation(fields: [topicId], references: [id])
-  quizResults QuizResult[]
+  id                String         @id @default(uuid())
+  topicId           String
+  questions         Json
+  createdAt         DateTime       @default(now())
+  currentRevisionId String?
+  topic             Topic          @relation(fields: [topicId], references: [id])
+  quizResults       QuizResult[]
+  revisions         QuizRevision[] @relation("QuizHistory")
+  currentRevision   QuizRevision?  @relation("CurrentQuizRevision", fields: [currentRevisionId, id], references: [id, quizId], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([currentRevisionId, id])
+}
+
+// S2 introduces the structure only. Existing quiz writers still own Quiz.questions.
+model QuizRevision {
+  id             String       @id @default(uuid())
+  quizId         String
+  revisionNumber Int
+  questions      Json
+  createdAt      DateTime     @default(now())
+  changeNote     String?
+  quiz           Quiz         @relation("QuizHistory", fields: [quizId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  currentFor     Quiz?        @relation("CurrentQuizRevision")
+  results        QuizResult[]
+
+  @@unique([quizId, revisionNumber])
+  @@unique([id, quizId])
 }
 
 model Progress {
@@ -101,10 +122,26 @@ model ActivityLog {
   seconds   Int      @default(0)
   createdAt DateTime @default(now())
 
+  kind        ActivityKind @default(LEGACY)
+  startedAt   DateTime?
+  endedAt     DateTime?
+  rootTopicId String?
+
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([courseId, createdAt])
   @@index([userId, createdAt])
+}
+
+enum ActivityKind {
+  LEGACY
+  VISIT
+  INTERVAL
+}
+
+enum QuizResultKind {
+  LEGACY_LAST
+  ATTEMPT
 }
 
 enum Role {
@@ -136,6 +173,15 @@ model QuizResult {
   questionStats  Json     @default("[]")
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
+
+  // Nullable until the legacy upsert and the statistics reader are switched together.
+  kind                    QuizResultKind @default(LEGACY_LAST)
+  quizRevisionId          String?
+  courseIdAtSubmission    String?
+  rootTopicIdAtSubmission String?
+  maxPoints               Float?
+  recordedAt              DateTime?
+  revision                QuizRevision?  @relation(fields: [quizRevisionId, quizId], references: [id, quizId], onDelete: NoAction, onUpdate: NoAction)
 
   quiz  Quiz  @relation(fields: [quizId], references: [id], onDelete: Cascade)
   topic Topic @relation(fields: [topicId], references: [id], onDelete: Cascade)

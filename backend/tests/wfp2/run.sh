@@ -19,9 +19,22 @@ port=$(docker port "$container" 5432/tcp | cut -d: -f2)
 export WFP2_TEST_PORT="$port" WFP2_TEST_PASSWORD="$password" TZ=UTC NODE_ENV=test
 export DATABASE_URL="postgresql://postgres:$password@127.0.0.1:$port/wfp2_baseline"
 export DIRECT_URL="$DATABASE_URL"
-docker exec "$container" psql -v ON_ERROR_STOP=1 -U postgres -d wfp2_baseline \
-  -c 'CREATE EXTENSION vector' >/dev/null
-node_modules/.bin/prisma db push --schema prisma/schema.prisma
+case "${1:-baseline}" in
+  baseline)
+    docker exec "$container" psql -v ON_ERROR_STOP=1 -U postgres -d wfp2_baseline \
+      -c 'CREATE EXTENSION vector' >/dev/null
+    node_modules/.bin/prisma db push --schema prisma/schema.prisma
+    ;;
+  migration)
+    docker exec "$container" createdb -U postgres wfp2_upgrade
+    node_modules/.bin/prisma generate --schema prisma/schema.prisma
+    node --test tests/wfp2/migration.test.js
+    ;;
+  *)
+    echo "Expected baseline or migration" >&2
+    exit 2
+    ;;
+esac
 # Vite/Tailwind resolve the application config relative to the client directory.
 cd ../client
 node --test ../backend/tests/wfp2/baseline.test.js

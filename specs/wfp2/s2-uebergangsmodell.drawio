@@ -1,0 +1,234 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="app.diagrams.net">
+  <diagram name="Implementiertes S2-Übergangsmodell" id="wfp2-model">
+    <mxGraphModel grid="1" gridSize="10" page="1" pageScale="1" pageWidth="1620" pageHeight="1210" background="#ffffff" math="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" value="Implementiertes S2-Übergangsmodell" style="text;html=0;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=34;fontColor=#153548;fontStyle=1;spacingLeft=2;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="40" y="24" width="1500" height="52" />
+        </mxCell>
+        <mxCell id="intro" value="Die bisherigen Schreibpfade verwenden weiterhin Quiz.questions, totalQuestions und den eindeutigen letzten Ergebnisstand." style="text;html=0;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=20;fontColor=#26394b;fontStyle=0;spacingLeft=2;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="40" y="83" width="1510" height="40" />
+        </mxCell>
+        <mxCell id="legend" value="Pfeil = Fremdschlüssel zum Ziel   ·   ? = optional   ·   PK = Primärschlüssel   ·   UQ = Eindeutigkeit   ·   Grau = bestehende Kontextmodelle" style="text;html=0;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=15;fontColor=#486473;fontStyle=0;spacingLeft=2;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="40" y="128" width="1500" height="27" />
+        </mxCell>
+        <mxCell id="Quiz" value="" style="rounded=0;html=0;container=1;collapsible=0;fillColor=#f1f8f9;strokeColor=#145e72;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="40" y="233" width="325" height="215" />
+        </mxCell>
+        <mxCell id="Quiz-name" value="Quiz" style="rounded=0;align=left;spacingLeft=12;fontStyle=1;fontFamily=Helvetica;fontSize=21;fontColor=#ffffff;fillColor=#145e72;strokeColor=#145e72;" vertex="1" parent="Quiz">
+          <mxGeometry as="geometry" x="0" y="0" width="325" height="43" />
+        </mxCell>
+        <mxCell id="Quiz-0" value="PK  id · String" style="text;html=0;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=15;fontColor=#26394b;fontStyle=0;spacingLeft=2;" vertex="1" parent="Quiz">
+          <mxGeometry as="geometry" x="11" y="45" width="307" height="26" />
+        </mxCell>
+        <mxCell id="Quiz-1" value="topicId · String" style="text;html=0;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=15;fontColor=#26394b;fontStyle=0;spacingLeft=2;" vertex="1" parent="Quiz">
+          <mxGeometry as="geometry" x="11" y="71" width="307" height="26" />
+        </mxCell>
+        <mxCell id="Quiz-2" value="createdAt · DateTime" style="text;html=0;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=15;fontColor=#26394b;fontStyle=0;spacingLeft=2;" vertex="1" parent="Quiz">
+          <mxGeometry as="geometry" x="11" y="97" width="307" height="26" />
+        </mxCell>
+        <mxCell id="Quiz-3" value="questions · Json  (weiter aktiv)" style="text;html=0;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=15;fontColor=#26394b;fontStyle=0;spacingLeft=2;" vertex="1" parent="Quiz">
+          <mxGeometry as="geometry" x="11" y="123" width="307" height="26" />
+        </mxCell>
+        <mxCell id="Quiz-4" value="currentRevisionId · String?" style="text;html=0;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=15;fontColor=#26394b;fontStyle=0;spacingLeft=2;" vertex="1" parent="Quiz">
+          <mxGeometry as="geometry" x="11" y="149" width="307" height="26" />
+        </mxCell>
+        <mxCell id="Quiz-5" value="UQ  (currentRevisionId, id)" style="text;html=0;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=15;fontColor=#26394b;fontStyle=0;spacingLeft=2;" vertex="1" parent="Quiz">
+          <mxGeometry as="geometry" x="11" y="175" width="307" height="26" />
+        </mxCell>
+        <mxCell id="QuizRevision" value="" style="rounded=0;html=0;container=1;collapsible=0;fillColor=#f1f8f9;strokeColor=#145e72;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="525" y="233" width="390" height="267" />
+        </mxCell>
+        <mxCell id="QuizRevision-name" value="QuizRevision" style="rounded=0;align=left;spacingLeft=12;fontStyle=1;fontFamily=Helvetica;fontSize=21;fontColor=#ffffff;fillColor=#145e72;strokeColor=#145e72;" vertex="1" parent="QuizRevision">
+          <mxGeometry as="geometry" x="0" y="0" width="390" height="43" />
+        </mxCell>
+        <mxCell id="QuizRevision-0" value="PK  id · String" style="text;html=0;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=15;fontColor=#26394b;fontStyle=0;spacingLeft=2;" vertex="1" parent="QuizRevision">
+          <mxGeometry as="geometry" x="11" y="45" width="372" height="26" />
+        </mxCell>
+        <mxCell id="QuizRevision-1" value="quizId · String" style="text;html=0;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=15;fontColor=#26394b;fontStyle=0;spacingLeft=2;" vertex="1" parent="QuizRevision">
+          <mxGeometry as="geometry" x="11" y="71" width="372" height="26" />
+        </mxCell>
+        <mxCell id="QuizRevision-2" value="revisionNumber · Int" style="text;html=0;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=15;fontColor=#26394b;fontStyle=0;spacingLeft=2;" vertex="1" parent="QuizRevision">
+          <mxGeometry as="geometry" x="11" y="97" width="372" height="26" />
+        </mxCell>
+        <mxCell id="QuizRevision-3" value="questions · Json" style="text;html=0;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=15;fontColor=#26394b;fontStyle=0;spacingLeft=2;" vertex="1" parent="QuizRevision">
+          <mxGeometry as="geometry" x="11" y="123" width="372" height="26" />
+        </mxCell>
+        <mxCell id="QuizRevision-4" value="createdAt · DateTime" style="text;html=0;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=15;fontColor=#26394b;fontStyle=0;spacingLeft=2;" vertex="1" parent="QuizRevision">
+          <mxGeometry as="geometry" x="11" y="149" width="372" height="26" />
+        </mxCell>
+        <mxCell id="QuizRevision-5" value="changeNote · String?" style="text;html=0;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=15;fontColor=#26394b;fontStyle=0;spacingLeft=2;" vertex="1" parent="QuizRevision">
+          <mxGeometry as="geometry" x="11" y="175" width="372" height="26" />
+        </mxCell>
+        <mxCell id="QuizRevision-6" value="UQ  (quizId, revisionNumber)" style="text;html=0;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=15;fontColor=#26394b;fontStyle=0;spacingLeft=2;" vertex="1" parent="QuizRevision">
+          <mxGeometry as="geometry" x="11" y="201" width="372" height="26" />
+        </mxCell>
+        <mxCell id="QuizRevision-7" value="UQ  (id, quizId)" style="text;html=0;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=15;fontColor=#26394b;fontStyle=0;spacingLeft=2;" vertex="1" parent="QuizRevision">
+          <mxGeometry as="geometry" x="11" y="227" width="372" height="26" />
+        </mxCell>
+        <mxCell id="QuizResult" value="" style="rounded=0;html=0;container=1;collapsible=0;fillColor=#f1f8f9;strokeColor=#145e72;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1075" y="233" width="503" height="397" />
+        </mxCell>
+        <mxCell id="QuizResult-name" value="QuizResult" style="rounded=0;align=left;spacingLeft=12;fontStyle=1;fontFamily=Helvetica;fontSize=21;fontColor=#ffffff;fillColor=#145e72;strokeColor=#145e72;" vertex="1" parent="QuizResult">
+          <mxGeometry as="geometry" x="0" y="0" width="503" height="43" />
+        </mxCell>
+        <mxCell id="QuizResult-0" value="PK  id · String" style="text;html=0;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=15;fontColor=#26394b;fontStyle=0;spacingLeft=2;" vertex="1" parent="QuizResult">
+          <mxGeometry as="geometry" x="11" y="45" width="485" height="26" />
+        </mxCell>
+        <mxCell id="QuizResult-1" value="userId, quizId, topicId · String" style="text;html=0;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=15;fontColor=#26394b;fontStyle=0;spacingLeft=2;" vertex="1" parent="QuizResult">
+          <mxGeometry as="geometry" x="11" y="71" width="485" height="26" />
+        </mxCell>
+        <mxCell id="QuizResult-2" value="kind · QuizResultKind = LEGACY_LAST" style="text;html=0;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=15;fontColor=#26394b;fontStyle=0;spacingLeft=2;" vertex="1" parent="QuizResult">
+          <mxGeometry as="geometry" x="11" y="97" width="485" height="26" />
+        </mxCell>
+        <mxCell id="QuizResult-3" value="quizRevisionId · String?" style="text;html=0;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=15;fontColor=#26394b;fontStyle=0;spacingLeft=2;" vertex="1" parent="QuizResult">
+          <mxGeometry as="geometry" x="11" y="123" width="485" height="26" />
+        </mxCell>
+        <mxCell id="QuizResult-4" value="score · Float" style="text;html=0;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=15;fontColor=#26394b;fontStyle=0;spacingLeft=2;" vertex="1" parent="QuizResult">
+          <mxGeometry as="geometry" x="11" y="149" width="485" height="26" />
+        </mxCell>
+        <mxCell id="QuizResult-5" value="totalQuestions · Int  (weiter aktiv)" style="text;html=0;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=15;fontColor=#26394b;fontStyle=0;spacingLeft=2;" vertex="1" parent="QuizResult">
+          <mxGeometry as="geometry" x="11" y="175" width="485" height="26" />
+        </mxCell>
+        <mxCell id="QuizResult-6" value="maxPoints · Float?" style="text;html=0;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=15;fontColor=#26394b;fontStyle=0;spacingLeft=2;" vertex="1" parent="QuizResult">
+          <mxGeometry as="geometry" x="11" y="201" width="485" height="26" />
+        </mxCell>
+        <mxCell id="QuizResult-7" value="questionStats · Json" style="text;html=0;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=15;fontColor=#26394b;fontStyle=0;spacingLeft=2;" vertex="1" parent="QuizResult">
+          <mxGeometry as="geometry" x="11" y="227" width="485" height="26" />
+        </mxCell>
+        <mxCell id="QuizResult-8" value="createdAt, updatedAt · DateTime" style="text;html=0;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=15;fontColor=#26394b;fontStyle=0;spacingLeft=2;" vertex="1" parent="QuizResult">
+          <mxGeometry as="geometry" x="11" y="253" width="485" height="26" />
+        </mxCell>
+        <mxCell id="QuizResult-9" value="recordedAt · DateTime?" style="text;html=0;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=15;fontColor=#26394b;fontStyle=0;spacingLeft=2;" vertex="1" parent="QuizResult">
+          <mxGeometry as="geometry" x="11" y="279" width="485" height="26" />
+        </mxCell>
+        <mxCell id="QuizResult-10" value="courseIdAtSubmission · String?  (Snapshot)" style="text;html=0;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=15;fontColor=#26394b;fontStyle=0;spacingLeft=2;" vertex="1" parent="QuizResult">
+          <mxGeometry as="geometry" x="11" y="305" width="485" height="26" />
+        </mxCell>
+        <mxCell id="QuizResult-11" value="rootTopicIdAtSubmission · String?  (Snapshot)" style="text;html=0;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=15;fontColor=#26394b;fontStyle=0;spacingLeft=2;" vertex="1" parent="QuizResult">
+          <mxGeometry as="geometry" x="11" y="331" width="485" height="26" />
+        </mxCell>
+        <mxCell id="QuizResult-12" value="UQ  (userId, quizId)" style="text;html=0;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=15;fontColor=#26394b;fontStyle=0;spacingLeft=2;" vertex="1" parent="QuizResult">
+          <mxGeometry as="geometry" x="11" y="357" width="485" height="26" />
+        </mxCell>
+        <mxCell id="Topic" value="" style="rounded=0;html=0;container=1;collapsible=0;fillColor=#f5f7f8;strokeColor=#536a79;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="40" y="716" width="325" height="137" />
+        </mxCell>
+        <mxCell id="Topic-name" value="Topic" style="rounded=0;align=left;spacingLeft=12;fontStyle=1;fontFamily=Helvetica;fontSize=21;fontColor=#ffffff;fillColor=#536a79;strokeColor=#536a79;" vertex="1" parent="Topic">
+          <mxGeometry as="geometry" x="0" y="0" width="325" height="43" />
+        </mxCell>
+        <mxCell id="Topic-0" value="PK  id · String" style="text;html=0;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=15;fontColor=#26394b;fontStyle=0;spacingLeft=2;" vertex="1" parent="Topic">
+          <mxGeometry as="geometry" x="11" y="45" width="307" height="26" />
+        </mxCell>
+        <mxCell id="Topic-1" value="parentTopicId · String? → Topic" style="text;html=0;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=15;fontColor=#26394b;fontStyle=0;spacingLeft=2;" vertex="1" parent="Topic">
+          <mxGeometry as="geometry" x="11" y="71" width="307" height="26" />
+        </mxCell>
+        <mxCell id="Topic-2" value="courseId · String?" style="text;html=0;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=15;fontColor=#26394b;fontStyle=0;spacingLeft=2;" vertex="1" parent="Topic">
+          <mxGeometry as="geometry" x="11" y="97" width="307" height="26" />
+        </mxCell>
+        <mxCell id="Course" value="" style="rounded=0;html=0;container=1;collapsible=0;fillColor=#f5f7f8;strokeColor=#536a79;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="40" y="935" width="325" height="111" />
+        </mxCell>
+        <mxCell id="Course-name" value="Course" style="rounded=0;align=left;spacingLeft=12;fontStyle=1;fontFamily=Helvetica;fontSize=21;fontColor=#ffffff;fillColor=#536a79;strokeColor=#536a79;" vertex="1" parent="Course">
+          <mxGeometry as="geometry" x="0" y="0" width="325" height="43" />
+        </mxCell>
+        <mxCell id="Course-0" value="PK  id · String" style="text;html=0;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=15;fontColor=#26394b;fontStyle=0;spacingLeft=2;" vertex="1" parent="Course">
+          <mxGeometry as="geometry" x="11" y="45" width="307" height="26" />
+        </mxCell>
+        <mxCell id="Course-1" value="instructorId · String → User" style="text;html=0;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=15;fontColor=#26394b;fontStyle=0;spacingLeft=2;" vertex="1" parent="Course">
+          <mxGeometry as="geometry" x="11" y="71" width="307" height="26" />
+        </mxCell>
+        <mxCell id="ActivityLog" value="" style="rounded=0;html=0;container=1;collapsible=0;fillColor=#f1f8f9;strokeColor=#145e72;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="525" y="716" width="390" height="241" />
+        </mxCell>
+        <mxCell id="ActivityLog-name" value="ActivityLog" style="rounded=0;align=left;spacingLeft=12;fontStyle=1;fontFamily=Helvetica;fontSize=21;fontColor=#ffffff;fillColor=#145e72;strokeColor=#145e72;" vertex="1" parent="ActivityLog">
+          <mxGeometry as="geometry" x="0" y="0" width="390" height="43" />
+        </mxCell>
+        <mxCell id="ActivityLog-0" value="PK  id · String" style="text;html=0;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=15;fontColor=#26394b;fontStyle=0;spacingLeft=2;" vertex="1" parent="ActivityLog">
+          <mxGeometry as="geometry" x="11" y="45" width="372" height="26" />
+        </mxCell>
+        <mxCell id="ActivityLog-1" value="userId · String" style="text;html=0;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=15;fontColor=#26394b;fontStyle=0;spacingLeft=2;" vertex="1" parent="ActivityLog">
+          <mxGeometry as="geometry" x="11" y="71" width="372" height="26" />
+        </mxCell>
+        <mxCell id="ActivityLog-2" value="courseId, topicId, rootTopicId · String?" style="text;html=0;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=15;fontColor=#26394b;fontStyle=0;spacingLeft=2;" vertex="1" parent="ActivityLog">
+          <mxGeometry as="geometry" x="11" y="97" width="372" height="26" />
+        </mxCell>
+        <mxCell id="ActivityLog-3" value="kind · ActivityKind = LEGACY" style="text;html=0;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=15;fontColor=#26394b;fontStyle=0;spacingLeft=2;" vertex="1" parent="ActivityLog">
+          <mxGeometry as="geometry" x="11" y="123" width="372" height="26" />
+        </mxCell>
+        <mxCell id="ActivityLog-4" value="startedAt, endedAt · DateTime?" style="text;html=0;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=15;fontColor=#26394b;fontStyle=0;spacingLeft=2;" vertex="1" parent="ActivityLog">
+          <mxGeometry as="geometry" x="11" y="149" width="372" height="26" />
+        </mxCell>
+        <mxCell id="ActivityLog-5" value="seconds · Int" style="text;html=0;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=15;fontColor=#26394b;fontStyle=0;spacingLeft=2;" vertex="1" parent="ActivityLog">
+          <mxGeometry as="geometry" x="11" y="175" width="372" height="26" />
+        </mxCell>
+        <mxCell id="ActivityLog-6" value="createdAt · DateTime" style="text;html=0;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=15;fontColor=#26394b;fontStyle=0;spacingLeft=2;" vertex="1" parent="ActivityLog">
+          <mxGeometry as="geometry" x="11" y="201" width="372" height="26" />
+        </mxCell>
+        <mxCell id="User" value="" style="rounded=0;html=0;container=1;collapsible=0;fillColor=#f5f7f8;strokeColor=#536a79;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1075" y="716" width="503" height="111" />
+        </mxCell>
+        <mxCell id="User-name" value="User" style="rounded=0;align=left;spacingLeft=12;fontStyle=1;fontFamily=Helvetica;fontSize=21;fontColor=#ffffff;fillColor=#536a79;strokeColor=#536a79;" vertex="1" parent="User">
+          <mxGeometry as="geometry" x="0" y="0" width="503" height="43" />
+        </mxCell>
+        <mxCell id="User-0" value="PK  id · String" style="text;html=0;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=15;fontColor=#26394b;fontStyle=0;spacingLeft=2;" vertex="1" parent="User">
+          <mxGeometry as="geometry" x="11" y="45" width="485" height="26" />
+        </mxCell>
+        <mxCell id="User-1" value="role · STUDENT | PROFESSOR" style="text;html=0;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=15;fontColor=#26394b;fontStyle=0;spacingLeft=2;" vertex="1" parent="User">
+          <mxGeometry as="geometry" x="11" y="71" width="485" height="26" />
+        </mxCell>
+        <mxCell id="enums" value="QuizResultKind   LEGACY_LAST | ATTEMPT&#10;ActivityKind         LEGACY | VISIT | INTERVAL" style="text;html=0;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=18;fontColor=#26394b;fontStyle=0;spacingLeft=2;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1060" y="878" width="530" height="88" />
+        </mxCell>
+        <mxCell id="note" value="Kurs- und Hauptthemen-Snapshots bleiben einfache IDs. Die beiden zusammengesetzten Fremdschlüssel zur Revision prüfen die Quizzugehörigkeit." style="text;html=0;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=17;fontColor=#26394b;fontStyle=0;spacingLeft=2;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="525" y="964" width="1030" height="61" />
+        </mxCell>
+        <mxCell id="e-current" value="aktuelle Revision (0..1)" edge="1" parent="1" source="Quiz" target="QuizRevision" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;endFill=1;strokeWidth=1.5;strokeColor=#526e7f;fontFamily=Helvetica;fontSize=14;fontColor=#243a4b;labelBackgroundColor=#ffffff;exitX=1;exitY=0.25;entryX=0;entryY=0.22;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="e-owner" value="gehört zu (1)" edge="1" parent="1" source="QuizRevision" target="Quiz" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;endFill=1;strokeWidth=1.5;strokeColor=#526e7f;fontFamily=Helvetica;fontSize=14;fontColor=#243a4b;labelBackgroundColor=#ffffff;exitX=0;exitY=0.58;entryX=1;entryY=0.74;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="e-r-rev" value="Revision (0..1)" edge="1" parent="1" source="QuizResult" target="QuizRevision" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;endFill=1;strokeWidth=1.5;strokeColor=#526e7f;fontFamily=Helvetica;fontSize=14;fontColor=#243a4b;labelBackgroundColor=#ffffff;exitX=0;exitY=0.29;entryX=1;entryY=0.46;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="e-r-quiz" value="Quiz des Ergebnisses (1)" edge="1" parent="1" source="QuizResult" target="Quiz" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;endFill=1;strokeWidth=1.5;strokeColor=#526e7f;fontFamily=Helvetica;fontSize=14;fontColor=#243a4b;labelBackgroundColor=#ffffff;exitX=0.48;exitY=0;entryX=0.5;entryY=0;">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="1317" y="188" />
+              <mxPoint x="202" y="188" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-q-topic" value="Thema (1)" edge="1" parent="1" source="Quiz" target="Topic" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;endFill=1;strokeWidth=1.5;strokeColor=#526e7f;fontFamily=Helvetica;fontSize=14;fontColor=#243a4b;labelBackgroundColor=#ffffff;exitX=0.17;exitY=1;entryX=0.17;entryY=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="e-r-topic" value="konkretes Thema (1)" edge="1" parent="1" source="QuizResult" target="Topic" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;endFill=1;strokeWidth=1.5;strokeColor=#526e7f;fontFamily=Helvetica;fontSize=14;fontColor=#243a4b;labelBackgroundColor=#ffffff;exitX=0.17;exitY=1;entryX=0.78;entryY=0;">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="1161" y="666" />
+              <mxPoint x="294" y="666" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-r-user" value="Person (1)" edge="1" parent="1" source="QuizResult" target="User" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;endFill=1;strokeWidth=1.5;strokeColor=#526e7f;fontFamily=Helvetica;fontSize=14;fontColor=#243a4b;labelBackgroundColor=#ffffff;exitX=0.82;exitY=1;entryX=0.82;entryY=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="e-a-user" value="Person (1)" edge="1" parent="1" source="ActivityLog" target="User" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;endFill=1;strokeWidth=1.5;strokeColor=#526e7f;fontFamily=Helvetica;fontSize=14;fontColor=#243a4b;labelBackgroundColor=#ffffff;exitX=1;exitY=0.35;entryX=0;entryY=0.75;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="e-t-course" value="Kurs (0..1)" edge="1" parent="1" source="Topic" target="Course" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;endFill=1;strokeWidth=1.5;strokeColor=#526e7f;fontFamily=Helvetica;fontSize=14;fontColor=#243a4b;labelBackgroundColor=#ffffff;exitX=0.45;exitY=1;entryX=0.45;entryY=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="footer-heading" value="Grenze dieser Stufe" style="text;html=0;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=22;fontColor=#15596b;fontStyle=1;spacingLeft=2;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="40" y="1090" width="1510" height="35" />
+        </mxCell>
+        <mxCell id="footer" value="Keine Revision wird initialisiert. Historische Zuordnungen, recordedAt und maxPoints bleiben bei Altresultaten leer. Alte Null-Sekunden-Einträge sind LEGACY. Die vorhandenen Löschkaskaden gelten weiterhin." style="text;html=0;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=18;fontColor=#26394b;fontStyle=0;spacingLeft=2;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="40" y="1132" width="1500" height="62" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
