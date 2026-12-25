@@ -196,5 +196,7 @@ function gradeQuestion(question, answer) {
 module.exports = {
   sanitizeQuestionsForStudent,
   getQuestionPoints,
+  getOpenAnswerGradingMode,
+  getReorderCorrectItems,
   gradeQuestion,
 };

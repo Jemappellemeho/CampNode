@@ -1,3 +1,4 @@
+const revisions = require("../services/quizRevisionService");
 const prisma = require("../utils/prisma");
 
 // 1. Create a new Quiz (POST)
@@ -7,13 +8,11 @@ exports.createQuiz = async (req, res) => {
 
     if (req.user.role !== "PROFESSOR") return res.status(403).json({ error: "Access denied" });
 
-    // The schema expects questions as a JSON array: [{question: "What is AI?", answers: ["A", "B"], correct: 0}]
-    const quiz = await prisma.quiz.create({
-      data: { topicId, questions }
-    });
+    const quiz = await revisions.createQuiz(topicId, questions, req.body);
 
     res.status(201).json({ message: "Quiz created", quiz });
   } catch (error) {
+    if (error instanceof revisions.QuizWriteError) return res.status(error.status).json({ error: error.message });
     res.status(500).json({ error: "Failed to create quiz" });
   }
 };
@@ -24,7 +23,7 @@ exports.getQuizzesByTopic = async (req, res) => {
     const { topicId } = req.params;
     const quizzes = await prisma.quiz.findMany({ where: { topicId } });
     
-    res.json(quizzes);
+    res.json(req.user.role === "PROFESSOR" ? quizzes.map(revisions.forEditor) : quizzes);
   } catch (error) {
     res.status(500).json({ error: "Failed to fetch quizzes" });
   }
@@ -38,13 +37,11 @@ exports.updateQuiz = async (req, res) => {
 
     if (req.user.role !== "PROFESSOR") return res.status(403).json({ error: "Access denied" });
 
-    const updatedQuiz = await prisma.quiz.update({
-      where: { id },
-      data: { questions }
-    });
+    const updatedQuiz = await revisions.updateQuiz(id, questions, req.body);
 
     res.json({ message: "Quiz updated", quiz: updatedQuiz });
   } catch (error) {
+    if (error instanceof revisions.QuizWriteError) return res.status(error.status).json({ error: error.message });
     res.status(500).json({ error: "Failed to update quiz" });
   }
 };

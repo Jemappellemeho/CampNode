@@ -8,6 +8,7 @@
     "seed:test-course": "node prisma/seedTestCourse.js",
     "test:wfp2-baseline": "sh tests/wfp2/run.sh",
     "test:wfp2-migration": "sh tests/wfp2/run.sh migration",
+    "test:wfp2-revisions": "sh tests/wfp2/run.sh revisions",
     "check:subtopic-move": "node scripts/checkSubtopicMove.js"
   },
   "dependencies": {

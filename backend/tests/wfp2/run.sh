@@ -25,16 +25,19 @@ case "${1:-baseline}" in
       -c 'CREATE EXTENSION vector' >/dev/null
     node_modules/.bin/prisma db push --schema prisma/schema.prisma
     ;;
-  migration)
+  migration|revisions)
     docker exec "$container" createdb -U postgres wfp2_upgrade
     node_modules/.bin/prisma generate --schema prisma/schema.prisma
     node --test tests/wfp2/migration.test.js
     ;;
   *)
-    echo "Expected baseline or migration" >&2
+    echo "Expected baseline, migration or revisions" >&2
     exit 2
     ;;
 esac
 # Vite/Tailwind resolve the application config relative to the client directory.
 cd ../client
 node --test ../backend/tests/wfp2/baseline.test.js
+if [ "${1:-}" = revisions ]; then
+  node --test ../backend/tests/wfp2/quiz-revisions.test.js
+fi

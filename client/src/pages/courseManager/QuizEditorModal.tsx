@@ -27,6 +27,8 @@ interface QuizEditorModalProps {
   includesSubtopics: boolean;
   busy: boolean;
   saving: boolean;
+  changeNote: string;
+  setChangeNote: (value: string) => void;
   questions: any[];
   setQuestions: React.Dispatch<React.SetStateAction<any[]>>;
   onClose: () => void;
@@ -40,6 +42,8 @@ export default function QuizEditorModal({
   includesSubtopics,
   busy,
   saving,
+  changeNote,
+  setChangeNote,
   questions,
   setQuestions,
   onClose,
@@ -290,6 +294,7 @@ export default function QuizEditorModal({
             </label>
             <input
               type="number"
+              step="0.01"
               value={question.points ?? 1}
               onChange={(e) => updateQuizQuestion(index, { points: Number(e.target.value) })}
               className="w-full bg-white dark:bg-gray-800 border dark:border-gray-700 rounded-xl px-4 py-2 text-sm focus:ring-2 focus:ring-purple-500 outline-none transition-all dark:text-white"
@@ -352,6 +357,14 @@ export default function QuizEditorModal({
           </div>
 
           {questions.map((question, index) => renderQuestionEditor(question, index))}
+          <label className="block text-sm font-bold dark:text-white">
+            Change note (optional)
+            <textarea
+              value={changeNote}
+              onChange={event => setChangeNote(event.target.value)}
+              className="mt-1 w-full bg-white dark:bg-gray-800 border dark:border-gray-700 rounded-xl px-4 py-2 text-sm font-normal"
+            />
+          </label>
         </div>
 
         <div className="p-6 border-t dark:border-gray-700 flex gap-3 bg-gray-50 dark:bg-gray-900/50">
@@ -364,7 +377,7 @@ export default function QuizEditorModal({
           </button>
           <button
             onClick={onSave}
-            disabled={saving}
+            disabled={saving || busy}
             className="px-8 py-2 bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white text-sm font-bold rounded-xl transition-all shadow-lg shadow-purple-500/20"
           >
             {saving ? 'Saving...' : 'Save Changes'}

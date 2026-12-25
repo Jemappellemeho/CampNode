@@ -16,10 +16,14 @@ export function useCourseManagerQuiz({ fetchCourse }: UseCourseManagerQuizOption
   const [quizEditorBusy, setQuizEditorBusy] = useState(false);
   const [quizEditorSaving, setQuizEditorSaving] = useState(false);
   const [quizEditorIncludesSubtopics, setQuizEditorIncludesSubtopics] = useState(false);
+  const [changeNote, setChangeNote] = useState('');
+  const [generatedDraft, setGeneratedDraft] = useState(false);
   const quizGenerationController = useRef<AbortController | null>(null);
   const openQuizEditor = (topic: any, includeSubtopics = false) => {
     const existingQuiz =
       Array.isArray(topic.quizzes) && topic.quizzes.length > 0 ? topic.quizzes[0] : null;
+    setChangeNote('');
+    setGeneratedDraft(false);
     setQuizEditorIncludesSubtopics(includeSubtopics);
     setQuizEditorTopic(topic);
     setQuizEditorQuiz(existingQuiz);
@@ -35,10 +39,14 @@ export function useCourseManagerQuiz({ fetchCourse }: UseCourseManagerQuizOption
     quizGenerationController.current?.abort();
     const controller = new AbortController();
     const existingQuiz = Array.isArray(topic?.quizzes) ? topic.quizzes[0] : null;
+    if (!quizEditorOpen || quizEditorTopic?.id !== topic.id) {
+      setChangeNote('');
+      setGeneratedDraft(false);
+      setQuizEditorTopic(topic);
+      setQuizEditorQuiz(existingQuiz);
+      setQuizEditorQuestions(Array.isArray(existingQuiz?.questions) ? existingQuiz.questions : []);
+    }
     quizGenerationController.current = controller;
-    setQuizEditorTopic(topic);
-    setQuizEditorQuiz(existingQuiz);
-    setQuizEditorQuestions(Array.isArray(existingQuiz?.questions) ? existingQuiz.questions : []);
     setQuizEditorOpen(true);
 
     try {
@@ -56,6 +64,7 @@ export function useCourseManagerQuiz({ fetchCourse }: UseCourseManagerQuizOption
         Array.isArray(updatedTopic?.quizzes) && updatedTopic.quizzes.length > 0
           ? updatedTopic.quizzes[0]
           : null;
+      setGeneratedDraft(true);
       setQuizEditorTopic(updatedTopic);
       setQuizEditorQuiz(quiz);
       setQuizEditorQuestions(
@@ -87,31 +96,39 @@ export function useCourseManagerQuiz({ fetchCourse }: UseCourseManagerQuizOption
   };
 
   const saveQuizEditor = async () => {
-    if (!quizEditorTopic) return;
+    if (!quizEditorTopic || quizEditorBusy || quizEditorSaving) return;
     try {
       setQuizEditorSaving(true);
-      const questions = quizEditorQuestions
-        .map((question) => ({
-          ...question,
-          question: (question.question || '').trim(),
-          explanation: (question.explanation || '').trim(),
-          points: Number.isFinite(Number(question.points)) ? Number(question.points) : 1,
-          gradingMode:
-            question.type === 'open_answer' &&
-            Array.isArray(question.acceptedAnswers) &&
-            question.acceptedAnswers.length > 1
-              ? question.gradingMode || 'all'
-              : question.gradingMode,
-          partialCreditThreshold: Number.isFinite(Number(question.partialCreditThreshold))
-            ? Math.max(1, Math.round(Number(question.partialCreditThreshold)))
-            : 1,
-        }))
-        .filter((question) => question.question.length > 0);
-
+      const originals = new Map<string, any>(
+        (quizEditorQuiz?.questions || []).filter((q: any) => q.questionId)
+          .map((q: any) => [q.questionId, q])
+      );
+      const questions = quizEditorQuestions.flatMap(question => {
+        const previous = originals.get(question.questionId);
+        // Keep existing JSON defaults (and absent properties) on an unchanged save.
+        const text = previous && question.question === previous.question
+          ? question.question : (question.question || '').trim();
+        if (!text && !(previous && previous.question === text)) return [];
+        const next = { ...question, question: text };
+        if (typeof next.explanation === 'string' && next.explanation !== previous?.explanation) {
+          next.explanation = next.explanation.trim();
+        }
+        if (next.partialCreditThreshold !== undefined && next.partialCreditThreshold !== previous?.partialCreditThreshold) {
+          next.partialCreditThreshold = Math.max(1, Math.round(Number(next.partialCreditThreshold) || 1));
+        }
+        if (!generatedDraft && next.type === 'open_answer' && next.acceptedAnswers?.length > 1 &&
+            !next.gradingMode && (!previous || previous.type !== next.type || previous.acceptedAnswers !== next.acceptedAnswers)) {
+          next.gradingMode = 'all';
+        }
+        return [next];
+      });
+      const payload = { questions, changeNote, identitiesProvided: true };
       if (quizEditorQuiz?.id) {
-        await api.put(`/topics/quizzes/${quizEditorQuiz.id}`, { questions });
+        await api.put(`/topics/quizzes/${quizEditorQuiz.id}`, {
+          ...payload, expectedRevisionId: quizEditorQuiz.currentRevisionId, regenerated: generatedDraft,
+        });
       } else {
-        await api.post(`/quizzes`, { topicId: quizEditorTopic.id, questions });
+        await api.post('/quizzes', { ...payload, topicId: quizEditorTopic.id, expectEmptyTopic: true });
       }
 
       setQuizEditorOpen(false);
@@ -120,8 +137,9 @@ export function useCourseManagerQuiz({ fetchCourse }: UseCourseManagerQuizOption
       setQuizEditorQuestions([]);
       setQuizEditorIncludesSubtopics(false);
       fetchCourse();
-    } catch {
-      alert('Could not save quiz.');
+    } catch (error) {
+      if (axios.isAxiosError(error) && error.response?.status === 409) await fetchCourse();
+      alert(axios.isAxiosError(error) && error.response?.data?.error || 'Could not save quiz.');
     } finally {
       setQuizEditorSaving(false);
     }
@@ -140,7 +158,7 @@ export function useCourseManagerQuiz({ fetchCourse }: UseCourseManagerQuizOption
 
   return {
     quizEditorTopic, quizEditorQuiz, quizEditorQuestions, setQuizEditorQuestions,
-    quizEditorOpen, quizEditorBusy, quizEditorSaving,
+    changeNote, setChangeNote, quizEditorOpen, quizEditorBusy, quizEditorSaving,
     quizEditorIncludesSubtopics, openQuizEditor, generateQuizDraft,
     closeQuizEditor, saveQuizEditor, deleteQuizFromOverview,
   };

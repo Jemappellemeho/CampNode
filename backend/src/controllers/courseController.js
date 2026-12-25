@@ -1,3 +1,4 @@
+const { forEditor } = require("../services/quizRevisionService");
 // Course controller.
 // Handles course CRUD, topic sources, and RAG ingestion triggers.
 const prisma = require("../utils/prisma");
@@ -319,7 +320,7 @@ exports.getCourseById = async (req, res) => {
     // the full question/answer payload stays for the owner who edits quizzes.
     const sanitizeQuizzes = (quizzes) =>
       isOwner
-        ? quizzes
+        ? quizzes.map(forEditor)
         : (quizzes || []).map((quiz) => ({ id: quiz.id, topicId: quiz.topicId, createdAt: quiz.createdAt }));
 
     // Map Prisma schema relations to what the frontend expects

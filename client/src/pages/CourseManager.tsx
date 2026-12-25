@@ -76,7 +76,7 @@ export default function CourseManager() {
     dropBusyVisible,
   } = useCourseManagerTopics({ courseId, course, setCourse, fetchCourse, setReorderError });
   const {
-    quizEditorTopic, quizEditorQuestions, setQuizEditorQuestions,
+    quizEditorTopic, quizEditorQuestions, setQuizEditorQuestions, changeNote, setChangeNote,
     quizEditorOpen, quizEditorBusy, quizEditorSaving,
     quizEditorIncludesSubtopics, openQuizEditor, generateQuizDraft, closeQuizEditor,
     saveQuizEditor, deleteQuizFromOverview,
@@ -385,6 +385,8 @@ export default function CourseManager() {
           busy={quizEditorBusy}
           saving={quizEditorSaving}
           questions={quizEditorQuestions}
+          changeNote={changeNote}
+          setChangeNote={setChangeNote}
           setQuestions={setQuizEditorQuestions}
           onClose={closeQuizEditor}
           onSave={saveQuizEditor}

@@ -1,5 +1,6 @@
 // Topic controller.
 // Handles source parsing, topic content, and quiz regeneration.
+const revisions = require("../services/quizRevisionService");
 const prisma = require("../utils/prisma");
 const axios = require("axios");
 const { scrapeUrl, tryScrapeUrl } = require("../services/scraperService");
@@ -21,28 +22,6 @@ async function assertTopicAccess(req, res, topicId) {
     return false;
   }
   return access;
-}
-
-// Save quiz to database: update existing or create new if none exists.
-async function upsertTopicQuiz(topicId, questions) {
-  const existingQuiz = await prisma.quiz.findFirst({
-    where: { topicId },
-    orderBy: { createdAt: "desc" }
-  });
-
-  if (existingQuiz) {
-    return prisma.quiz.update({
-      where: { id: existingQuiz.id },
-      data: { questions }
-    });
-  }
-
-  return prisma.quiz.create({
-    data: {
-      topicId,
-      questions
-    }
-  });
 }
 
 // Load a topic and every nested child.
@@ -276,14 +255,14 @@ exports.getQuizByTopic = async (req, res) => {
         courseId: topic.courseId,
       });
 
-      quiz = await upsertTopicQuiz(topicId, questions);
+      quiz = await revisions.saveGenerated(topicId, questions, { onlyIfMissing: true });
     }
 
     // B4: students receive the quiz WITHOUT correct answers/explanations.
     // Scoring + reveal happen server-side via POST /api/topics/quizzes/:quizId/grade.
     // The owner (professor) still gets the full quiz (e.g. for previewing).
     const safeQuiz = isOwner
-      ? quiz
+      ? revisions.forEditor(quiz)
       : { ...quiz, questions: sanitizeQuestionsForStudent(quiz.questions) };
 
     // Subtopic-aware scope (from QuizWithRag): which topic ids this quiz covers.
@@ -293,6 +272,7 @@ exports.getQuizByTopic = async (req, res) => {
 
     res.json({ ...safeQuiz, scopeTopicIds });
   } catch (error) {
+    if (error instanceof revisions.QuizWriteError) return res.status(error.status).json({ error: error.message });
     console.error("Quiz Fetch Error:", error.message);
     const statusCode = error.message?.toLowerCase().includes("quota") ? 503 : 500;
     res.status(statusCode).json({ error: error.message || "Failed to load or generate quiz." });
@@ -659,6 +639,7 @@ exports.enrichTopic = async (req, res) => {
     let topic = await prisma.topic.findUnique({ where: { id } });
     if (!topic) return res.status(404).json({ error: "Topic not found." });
 
+    const original = await revisions.topicSlot(id);
     // Resolve source text from cached content, Wikidata, or linked article.
     const source = includeSubtopics
       ? await getTopicTreeSource(id, { refreshLinkedSources: true })
@@ -694,11 +675,15 @@ exports.enrichTopic = async (req, res) => {
     if (draftOnly) {
       const updatedTopic = await prisma.topic.findUnique({
         where: { id },
-        include: { quizzes: { orderBy: { createdAt: "desc" } } }
+        include: { quizzes: { orderBy: [{ createdAt: "desc" }, { id: "asc" }] } }
       });
       if (!updatedTopic) return res.status(404).json({ error: "Topic not found." });
 
       const existingQuiz = updatedTopic.quizzes[0] || null;
+      if ((existingQuiz?.id ?? null) !== (original?.id ?? null) ||
+          (existingQuiz?.currentRevisionId ?? null) !== (original?.currentRevisionId ?? null)) {
+        return res.status(409).json({ error: "Quiz changed during generation. Reload before generating a new draft." });
+      }
       const draftQuiz = existingQuiz
         ? { ...existingQuiz, questions: quizQuestions }
         : { id: null, topicId: id, questions: quizQuestions };
@@ -710,7 +695,7 @@ exports.enrichTopic = async (req, res) => {
     }
 
     // Save generated questions into the topic quiz slot.
-    const quiz = await upsertTopicQuiz(id, quizQuestions);
+    const quiz = await revisions.saveGenerated(id, quizQuestions, { original, changeNote: req.body?.changeNote });
 
     // Reload topic so the response includes the latest quiz list.
     const updatedTopic = await prisma.topic.findUnique({
@@ -731,6 +716,7 @@ exports.enrichTopic = async (req, res) => {
       }
     });
   } catch (error) {
+    if (error instanceof revisions.QuizWriteError) return res.status(error.status).json({ error: error.message });
     console.error("AI Enrichment failed:", error.message);
     const statusCode = error.message?.toLowerCase().includes("quota") ? 503 : 500;
     res.status(statusCode).json({ error: error.message || "AI Enrichment failed." });
@@ -743,9 +729,12 @@ exports.updateQuiz = async (req, res) => {
     const { quizId } = req.params;
     const { questions } = req.body;
     if (req.user.role !== "PROFESSOR") return res.status(403).json({ error: "Unauthorized." });
-    const updatedQuiz = await prisma.quiz.update({ where: { id: quizId }, data: { questions } });
+    const updatedQuiz = await revisions.updateQuiz(quizId, questions, req.body);
     res.json({ message: "Quiz updated!", quiz: updatedQuiz });
-  } catch (error) { res.status(500).json({ error: "Failed to update quiz." }); }
+  } catch (error) {
+    if (error instanceof revisions.QuizWriteError) return res.status(error.status).json({ error: error.message });
+    res.status(500).json({ error: "Failed to update quiz." });
+  }
 };
 
 // DELETE a quiz (Professor only)
