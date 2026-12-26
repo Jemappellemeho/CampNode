@@ -3,9 +3,9 @@
 // POST /topics/quizzes/:quizId/grade, which returns correctness + the correct answer for the
 // reveal. The client never sees the answer key up front, so quizzes can't be cheated from the
 // network tab.
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useNavigate, useParams, useLocation } from "react-router-dom";
-import axios from "axios"; // Nur noch für axios.isAxiosError() gebraucht
+import axios, { type AxiosResponse } from "axios"; // Nur noch für axios.isAxiosError() gebraucht
 import { ArrowLeft, Trophy, GripVertical, CheckCircle2, XCircle } from "lucide-react";
 import { api } from "../utils/api";
 
@@ -19,9 +19,17 @@ type GradeResult = {
 };
 
 export default function Quiz() {
-  const navigate = useNavigate();
   const location = useLocation();
   const { topicId } = useParams();
+  const mode = location.state as { markAsSkip?: boolean; includeSubtopics?: boolean } | null;
+  return <QuizPlayer key={location.key} topicId={topicId} markAsSkip={Boolean(mode?.markAsSkip)}
+    includeSubtopics={Boolean(mode?.includeSubtopics)} />;
+}
+
+function QuizPlayer({ topicId, markAsSkip, includeSubtopics }: {
+  topicId?: string; markAsSkip: boolean; includeSubtopics: boolean;
+}) {
+  const navigate = useNavigate();
   const [quiz, setQuiz] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [currentIdx, setCurrentIdx] = useState(0);
@@ -35,11 +43,10 @@ export default function Quiz() {
   const [reorderList, setReorderList] = useState<any[]>([]);
   const [draggedIdx, setDraggedIdx] = useState<number | null>(null);
   const [loadError, setLoadError] = useState('');
-  const [answerResults, setAnswerResults] = useState<Array<{ type: string; correct: boolean; pointsEarned: number }>>([]);
+  const [actionError, setActionError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const starting = useRef<{ key: string; request: Promise<AxiosResponse> } | null>(null);
   const [skipPassed, setSkipPassed] = useState(true);
-  const quizMode = location.state as { markAsSkip?: boolean; includeSubtopics?: boolean } | null;
-  const markAsSkip = Boolean(quizMode?.markAsSkip);
-  const includeSubtopics = Boolean(quizMode?.includeSubtopics);
 
   // Namespaced keys for localStorage to track opened resources and completed quizzes per user.
   const getResourceStorageKey = (userId?: string) => `campnode:resource-opened:${userId || 'anon'}`;
@@ -73,19 +80,6 @@ export default function Quiz() {
     left.length === right.length && left.every((item, index) => item === right[index])
   );
 
-  // Use professor-defined points with a safe fallback.
-  const getQuestionPoints = (question: any) => {
-    const points = Number(question?.points);
-    return Number.isFinite(points) && points > 0 ? points : 1;
-  };
-
-  // Max score is the sum of all question points.
-  const getTotalQuizPoints = () => (
-    Array.isArray(quiz?.questions)
-      ? quiz.questions.reduce((total: number, question: any) => total + getQuestionPoints(question), 0)
-      : 0
-  );
-
   const buildReorderStart = (items: any[]) => {
     if (!Array.isArray(items)) return [];
     if (items.length < 2) return [...items];
@@ -109,9 +103,14 @@ export default function Quiz() {
   };
 
   useEffect(() => {
+    let active = true;
     const load = async () => {
       try {
-        const res = await api.get(`/topics/quizzes/topic/${topicId}${includeSubtopics ? '?scope=tree' : ''}`);
+        const key = `/topics/quizzes/topic/${topicId}/attempts${includeSubtopics ? '?scope=tree' : ''}`;
+        // Share the in-flight start across React's development effect replay.
+        if (starting.current?.key !== key) starting.current = { key, request: api.post(key, {}) };
+        const res = await starting.current.request;
+        if (!active) return;
         setLoadError('');
 
         if (res.data && Array.isArray(res.data.questions) && res.data.questions.length > 0) {
@@ -125,16 +124,18 @@ export default function Quiz() {
           setQuiz({ questions: [] });
         }
       } catch (e) {
+        if (!active) return;
         console.error("API Error:", e);
         const message = axios.isAxiosError(e)
           ? e.response?.data?.error || 'Could not load quiz.'
           : 'Could not load quiz.';
         setLoadError(message);
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
     if (topicId) load();
+    return () => { active = false; };
   }, [topicId, includeSubtopics]);
 
   const q = quiz?.questions?.[currentIdx];
@@ -165,59 +166,24 @@ export default function Quiz() {
   const checkAnswer = async () => {
     if (revealed || checking || !q || !quiz?.id) return;
     setChecking(true);
+    setActionError('');
     try {
       const res = await api.post(`/topics/quizzes/${quiz.id}/grade`, {
+        attemptId: quiz.attemptId,
         questionIndex: currentIdx,
         answer: buildAnswerPayload(),
       });
       setGradeResult(res.data as GradeResult);
+      setRevealed(true);
     } catch (error) {
-      console.error("Could not grade answer:", error);
-      // Soft fallback so the student can still continue if grading fails.
-      setGradeResult({
-        correct: false,
-        partial: false,
-        pointsEarned: 0,
-        maxPoints: getQuestionPoints(q),
-        correctAnswer: "",
-        explanation: "",
-      });
+      setActionError(axios.isAxiosError(error) && error.response?.data?.error || 'Could not check the answer. Please retry.');
     } finally {
       setChecking(false);
-      setRevealed(true);
     }
   };
 
-  const saveQuizResult = async (
-    finalScore: number,
-    totalQuestions: number,
-    finalAnswerResults: Array<{ type: string; correct: boolean; pointsEarned: number }>
-  ) => {
-    if (!quiz?.id || !topicId) return;
-
-    try {
-      await api.post('/statistics/quiz-result', {
-        quizId: quiz.id,
-        topicId,
-        score: finalScore,
-        totalQuestions,
-        questionStats: finalAnswerResults,
-      });
-    } catch (error) {
-      console.error('Could not save quiz statistics:', error);
-    }
-  };
-
-  const handleNext = () => {
-    // Points come from the server-side grade result (B4) — never computed on the client.
-    const earnedPoints = gradeResult?.pointsEarned ?? 0;
-    const maxCurrentPoints = getQuestionPoints(q);
-    const nextScore = score + earnedPoints;
-    const nextAnswerResults = [...answerResults, { type: q?.type || 'unknown', correct: earnedPoints >= maxCurrentPoints, pointsEarned: earnedPoints }];
-
-    setAnswerResults(nextAnswerResults);
-    if (earnedPoints > 0) setScore(nextScore);
-
+  const handleNext = async () => {
+    if (!gradeResult || saving) return;
     const totalQuestions = Array.isArray(quiz?.questions) ? quiz.questions.length : 0;
 
     if (currentIdx < totalQuestions - 1) {
@@ -229,8 +195,23 @@ export default function Quiz() {
       setMultiSelect([]);
       if (nextQ?.type === 'reorder') setReorderList(buildReorderStart(nextQ.items));
     } else {
-      const totalPoints = getTotalQuizPoints() || totalQuestions;
-      const passed = !markAsSkip || (totalPoints > 0 && nextScore / totalPoints >= 0.7);
+      setSaving(true);
+      setActionError('');
+      let confirmedScore: number;
+      try {
+        const response = await api.post<{ success: boolean; score: number }>('/statistics/quiz-result', {
+          quizId: quiz.id, topicId, attemptId: quiz.attemptId, includeScore: true,
+        });
+        confirmedScore = response.data.score;
+      } catch (error) {
+        setActionError(axios.isAxiosError(error) && error.response?.data?.error || 'Could not save this result. Please retry.');
+        return;
+      } finally {
+        setSaving(false);
+      }
+      setScore(confirmedScore);
+      const totalPoints = quiz.maxPoints;
+      const passed = !markAsSkip || (totalPoints > 0 && confirmedScore / totalPoints >= 0.7);
       setSkipPassed(passed);
       if (topicId) {
         try {
@@ -265,7 +246,6 @@ export default function Quiz() {
           // Ignore local progress persistence errors and still finish the quiz.
         }
       }
-      saveQuizResult(nextScore, totalPoints, nextAnswerResults);
       setFinished(true);
     }
   };
@@ -285,7 +265,7 @@ export default function Quiz() {
       <div className="text-center p-8 rounded-[32px] border shadow-2xl bg-[var(--cn-card)] border-[var(--cn-border)] max-w-sm w-full">
         <Trophy size={48} className="text-[#F5C518] mx-auto mb-4" />
         <h1 className="text-2xl font-black mb-1" style={{color: "var(--cn-text)"}}>Final Results</h1>
-        <p className="text-5xl font-black text-blue-600 mb-6">{Number.isInteger(score) ? score : score.toFixed(1)} / {getTotalQuizPoints() || quiz.questions.length}</p>
+        <p className="text-5xl font-black text-blue-600 mb-6">{score} / {quiz.maxPoints}</p>
         {markAsSkip && (
           <p className={`mb-6 text-sm font-bold ${skipPassed ? 'text-green-600' : 'text-red-500'}`}>
             {skipPassed ? 'Topic skipped. All nested topics are complete.' : 'You need 70% to skip this topic.'}
@@ -400,9 +380,10 @@ export default function Quiz() {
           </div>
 
           <div className="p-4 bg-[var(--cn-card)] border-t shrink-0" style={{ borderColor: "var(--cn-border)" }}>
+            {actionError && <p role="alert" className="mb-2 text-sm text-red-600">{actionError}</p>}
             <button
               onClick={revealed ? handleNext : checkAnswer}
-              disabled={checking || (!revealed && selected === null && multiSelect.length === 0 && q.type !== 'reorder')}
+              disabled={saving || checking || (!revealed && selected === null && multiSelect.length === 0 && q.type !== 'reorder')}
               className={`w-full py-4 rounded-2xl font-bold transition-all text-xs uppercase tracking-widest disabled:opacity-50 ${revealed ? 'bg-blue-500 hover:bg-blue-400 text-white shadow-lg shadow-blue-500/25' : 'bg-blue-600 text-white shadow-lg shadow-blue-600/20'}`}
             >
               {revealed ? "Continue" : checking ? "Checking..." : "Check Answer"}

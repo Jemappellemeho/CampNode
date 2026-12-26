@@ -3,6 +3,9 @@ const router = express.Router();
 const prisma = require("../utils/prisma");
 const { verifyToken } = require("../middleware/authMiddleware");
 
+const attempts = require("../services/quizAttemptService");
+const { QuizWriteError } = require("../services/quizRevisionService");
+
 const getUserId = (req) => req.user.userId || req.user.id;
 
 // Local-day key (YYYY-MM-DD) used to bucket activity for focus time, streaks and daily engagement.
@@ -47,7 +50,7 @@ function emptyStats() {
 function addResult(target, result, studentSet) {
   target.attempts += 1;
   target.averageScore += Number(result.score || 0);
-  const pct = result.totalQuestions > 0 ? (Number(result.score || 0) / Number(result.totalQuestions)) * 100 : 0;
+  const pct = result.maxPoints > 0 ? (Number(result.score || 0) / Number(result.maxPoints)) * 100 : 0;
   target.averagePercent += pct;
   target.scores.push(pct);
   studentSet.add(result.userId);
@@ -73,43 +76,10 @@ function finishStats(target, studentSet) {
 
 router.post("/quiz-result", verifyToken, async (req, res) => {
   try {
-    const { quizId, topicId, score, totalQuestions, questionStats } = req.body;
-    const userId = getUserId(req);
-
-    if (!quizId || !topicId || !Number.isFinite(Number(score)) || !Number.isFinite(Number(totalQuestions))) {
-      return res.status(400).json({ error: "Invalid quiz result payload" });
-    }
-
-    const quiz = await prisma.quiz.findUnique({
-      where: { id: quizId },
-      select: { id: true, topicId: true },
-    });
-
-    if (!quiz || quiz.topicId !== topicId) {
-      return res.status(400).json({ error: "Quiz does not match topic" });
-    }
-
-    const normalizedStats = normalizeQuestionStats(questionStats);
-    await prisma.quizResult.upsert({
-      where: { userId_quizId: { userId, quizId } },
-      update: {
-        topicId,
-        score: Number(score),
-        totalQuestions: Number(totalQuestions),
-        questionStats: normalizedStats,
-      },
-      create: {
-        quizId,
-        topicId,
-        userId,
-        score: Number(score),
-        totalQuestions: Number(totalQuestions),
-        questionStats: normalizedStats,
-      },
-    });
-
-    res.status(201).json({ success: true });
+    const score = await attempts.complete(getUserId(req), req.body);
+    res.status(201).json(req.body.includeScore === true ? { success: true, score } : { success: true });
   } catch (error) {
+    if (error instanceof QuizWriteError) return res.status(error.status).json({ error: error.message });
     console.error("Save quiz result failed:", error);
     res.status(500).json({ error: "Could not save quiz result" });
   }
@@ -232,22 +202,19 @@ router.get("/course/:courseId", verifyToken, async (req, res) => {
       return res.status(403).json({ error: "Only the professor can view course statistics" });
     }
 
-    // All quiz results for topics of this course, including subtopics (courseId lives on the parent).
-    const rows = await prisma.quizResult.findMany({
-      where: {
-        topic: {
-          OR: [{ courseId }, { parentTopic: { courseId } }],
-        },
-      },
-      select: {
-        quizId: true,
-        topicId: true,
-        userId: true,
-        score: true,
-        totalQuestions: true,
-        questionStats: true,
-      },
-    });
+    // Existing statistics follow the current course tree. Historical context stays on the result.
+    // PostgreSQL selects one row per person/quiz before any totals or averages are calculated.
+    const rows = await prisma.$queryRaw`
+      WITH latest AS (
+        SELECT DISTINCT ON ("userId", "quizId")
+          "quizId", "topicId", "userId", score, "maxPoints", "questionStats"
+        FROM "QuizResult"
+        ORDER BY "userId", "quizId", "recordedAt" DESC, "recordOrder" DESC
+      )
+      SELECT r.* FROM latest r
+      JOIN "Topic" t ON t.id = r."topicId"
+      LEFT JOIN "Topic" parent ON parent.id = t."parentTopicId"
+      WHERE t."courseId" = ${courseId} OR parent."courseId" = ${courseId}`;
 
     const resultsByTopic = rows.reduce((acc, row) => {
       const next = {

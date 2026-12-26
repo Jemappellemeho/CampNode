@@ -11,6 +11,8 @@ const schema = path.join(backend, 'prisma/schema.prisma');
 const drafts = path.join(backend, 'prisma/migration-drafts/wfp2');
 const baseline = '000_provisional_baseline';
 const expand = '001_wfp2_expand';
+const attempts = '002_wfp2_quiz_attempts';
+const retention = '003_wfp2_open_attempt_retention';
 const dbNames = ['wfp2_baseline', 'wfp2_upgrade'];
 const { WFP2_TEST_PORT: port, WFP2_TEST_PASSWORD: password } = process.env;
 assert.ok(/^\d+$/.test(port || '') && /^[0-9a-f]{48}$/.test(password || ''), 'Start via npm run test:wfp2-migration');
@@ -79,9 +81,7 @@ test('Prisma migrate deploy: leere Datenbank und synthetischer Vorbestand', asyn
     assert.deepEqual(await migrations(empty), [baseline, expand]);
     assert.equal(await empty.quizRevision.count(), 0);
     assert.equal(await empty.user.count(), 0);
-    // Exit code 2 would indicate drift between the deployed SQL and the Prisma data model.
-    prisma('wfp2_baseline', 'migrate', 'diff', '--from-schema-datasource', stagedSchema,
-      '--to-schema-datamodel', stagedSchema, '--exit-code');
+
   });
 
   await t.test('Upgrade erhält Originalwerte, JSON, Zeitstempel und bestehende Fremdschlüssel', async () => {
@@ -114,11 +114,13 @@ test('Prisma migrate deploy: leere Datenbank und synthetischer Vorbestand', asyn
   });
 
   await t.test('Altes Upsert und alte Log-Schreibweise funktionieren nach dem Upgrade', async () => {
-    const row = await old.quizResult.upsert({
-      where: { userId_quizId: { userId: 'old-student', quizId: 'quiz' } },
-      update: { score: 2.5, totalQuestions: 3 },
-      create: { userId: 'old-student', quizId: 'quiz', topicId: 'child', score: 2.5, totalQuestions: 3 },
-    });
+    // Exercise the historical S2 writer at the S2 migration boundary.
+    const [row] = await old.$queryRaw`
+      INSERT INTO "QuizResult" (id, "userId", "quizId", "topicId", score, "totalQuestions", "updatedAt")
+      VALUES ('new', 'old-student', 'quiz', 'child', 2.5, 3, CURRENT_TIMESTAMP)
+      ON CONFLICT ("userId", "quizId") DO UPDATE SET score = EXCLUDED.score,
+        "totalQuestions" = EXCLUDED."totalQuestions", "updatedAt" = EXCLUDED."updatedAt"
+      RETURNING *`;
     assert.equal(row.id, 'last');
     assert.equal(row.score, 2.5);
     assert.equal(row.kind, 'LEGACY_LAST');
@@ -151,8 +153,8 @@ test('Prisma migrate deploy: leere Datenbank und synthetischer Vorbestand', asyn
     const data = { userId: 'old-prof', topicId: 'child', quizId: 'quiz', kind: 'ATTEMPT',
       score: 1.38, totalQuestions: 3, maxPoints: 2.75, recordedAt: new Date('2026-01-02T10:00:00Z'),
       courseIdAtSubmission: 'course', rootTopicIdAtSubmission: 'root' };
-    await assert.rejects(old.quizResult.create({ data: { ...data, quizRevisionId: other.id } }), { code: 'P2003' });
-    const result = await old.quizResult.create({ data: { ...data, quizRevisionId: first.id }, include: { revision: true } });
+    await assert.rejects(old.quizResult.create({ data: { ...data, quizRevisionId: other.id }, select: { id: true } }), { code: 'P2003' });
+    const result = await old.quizResult.create({ data: { ...data, quizRevisionId: first.id }, select: { revision: { select: { id: true } }, maxPoints: true, score: true } });
     assert.equal(result.revision.id, first.id);
     assert.equal(result.maxPoints, 2.75);
     assert.equal(result.score, 1.38);
@@ -161,5 +163,53 @@ test('Prisma migrate deploy: leere Datenbank und synthetischer Vorbestand', asyn
     assert.equal(quiz.currentRevision.id, other.id);
     await old.quiz.delete({ where: { id: 'unused' } });
     assert.equal(await old.quizRevision.count({ where: { id: other.id } }), 0);
+  });
+  await t.test('S4 übernimmt den letzten belegten Stand, erhält alle Originaldaten und erlaubt weitere Versuche', async () => {
+    const pre = (await snapshot(old)).QuizResult;
+    fs.cpSync(path.join(drafts, attempts), path.join(stagedMigrations, attempts), { recursive: true });
+    for (const name of dbNames) {
+      deploy(name);
+      deploy(name);
+    }
+    assert.deepEqual(await migrations(empty), [baseline, expand, attempts]);
+    assert.deepEqual(await migrations(old), [baseline, expand, attempts]);
+    const post = (await snapshot(old)).QuizResult;
+    assert.equal(post.length, pre.length);
+    for (const previous of pre) {
+      const current = post.find(r => r.id === previous.id);
+      for (const [field, value] of Object.entries(previous)) {
+        const filled = previous.kind === 'LEGACY_LAST';
+        const expected = filled && field === 'recordedAt' ? previous.updatedAt :
+          filled && field === 'maxPoints' ? previous.totalQuestions : value;
+        assert.deepEqual(current[field], expected, field);
+      }
+    }
+    const original = await old.quizResult.findUniqueOrThrow({ where: { id: 'last' } });
+    const revision = await old.quizRevision.findFirstOrThrow({ where: { quizId: original.quizId } });
+    await old.quizResult.create({ data: {
+      quizId: original.quizId, userId: original.userId, topicId: original.topicId,
+      kind: 'ATTEMPT', quizRevisionId: revision.id, score: 0.75, maxPoints: 1.5,
+    } });
+    assert.deepEqual(await old.quizResult.findUniqueOrThrow({ where: { id: 'last' } }), original);
+  });
+  await t.test('Aufbewahrungsmigration gibt offenen Altversuchen eine volle Frist und erhält alle Ergebnisse', async () => {
+    const results = await old.quizResult.findMany({ orderBy: { id: 'asc' } });
+    const revision = await old.quizRevision.findFirstOrThrow({ where: { quizId: 'quiz' } });
+    await old.$executeRaw`INSERT INTO "OpenQuizAttempt" (id, "userId", "quizId", "quizRevisionId", "startedAt")
+      VALUES ('before-retention', 'old-student', 'quiz', ${revision.id}, '2020-01-01')`;
+    const [before] = await old.$queryRaw`SELECT clock_timestamp()::timestamp(3) AS ts`;
+    fs.cpSync(path.join(drafts, retention), path.join(stagedMigrations, retention), { recursive: true });
+    for (const name of dbNames) {
+      deploy(name);
+      deploy(name);
+      prisma(name, 'migrate', 'diff', '--from-schema-datasource', stagedSchema,
+        '--to-schema-datamodel', stagedSchema, '--exit-code');
+    }
+    const [after] = await old.$queryRaw`SELECT clock_timestamp()::timestamp(3) AS ts`;
+    const open = await old.openQuizAttempt.findUniqueOrThrow({ where: { id: 'before-retention' } });
+    assert.equal(open.startedAt.toISOString(), '2020-01-01T00:00:00.000Z');
+    assert.ok(open.lastActivityAt >= before.ts && open.lastActivityAt <= after.ts);
+    assert.deepEqual(await old.quizResult.findMany({ orderBy: { id: 'asc' } }), results);
+    for (const db of [old, empty]) assert.deepEqual(await migrations(db), [baseline, expand, attempts, retention]);
   });
 });

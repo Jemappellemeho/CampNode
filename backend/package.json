@@ -9,6 +9,7 @@
     "test:wfp2-baseline": "sh tests/wfp2/run.sh",
     "test:wfp2-migration": "sh tests/wfp2/run.sh migration",
     "test:wfp2-revisions": "sh tests/wfp2/run.sh revisions",
+    "test:wfp2-attempts": "sh tests/wfp2/run.sh attempts",
     "check:subtopic-move": "node scripts/checkSubtopicMove.js"
   },
   "dependencies": {

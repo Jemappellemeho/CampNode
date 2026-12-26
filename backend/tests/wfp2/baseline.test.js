@@ -55,13 +55,12 @@ beforeEach(async () => {
 });
 
 async function submit(user, topic, firstCorrect, secondCorrect) {
-  const score = (firstCorrect ? 3 : 0) + (secondCorrect ? 1 : 0);
-  const questionStats = [
-    { type: 'true_false', correct: firstCorrect, pointsEarned: firstCorrect ? 3 : 0 },
-    { type: 'multiple_choice', correct: secondCorrect, pointsEarned: secondCorrect ? 1 : 0 },
-  ];
+  const quiz = await request('/topics/quizzes/topic/' + topic + '/attempts', user, {}, 201);
+  for (const [questionIndex, answer] of [firstCorrect, secondCorrect ? 1 : 0].entries()) {
+    await request('/topics/quizzes/' + quiz.id + '/grade', user, { attemptId: quiz.attemptId, questionIndex, answer });
+  }
   const result = await request('/statistics/quiz-result', user, {
-    topicId: topic, quizId: 'quiz-' + topic, score, totalQuestions: 4, questionStats,
+    topicId: topic, quizId: quiz.id, attemptId: quiz.attemptId,
   }, 201);
   assert.deepEqual(result, { success: true });
 }
@@ -79,22 +78,22 @@ function sortScores(group) {
   group.scores.sort((a, b) => a - b);
 }
 
-test('Zweite Abgabe ersetzt den letzten Stand derselben Person und desselben Quiz', async () => {
+test('Zwei historische Abgaben mit 1/4 und 3/4 ergeben einen Statistikstand mit 75 Prozent', async () => {
   await submit('anna', 'root', false, true);
   const first = await db.quizResult.findFirstOrThrow();
   assert.equal(first.score, 1);
   await submit('anna', 'root', true, false);
-  const rows = await db.quizResult.findMany();
-  assert.equal(rows.length, 1);
-  const [last] = rows;
-  assert.equal(last.id, first.id);
-  assert.deepEqual(last.createdAt, first.createdAt);
-  assert.ok(last.updatedAt >= first.updatedAt);
-  assert.deepEqual([last.userId, last.topicId, last.quizId, last.score, last.totalQuestions],
-    ['anna', 'root', 'quiz-root', 3, 4]);
+  const rows = await db.quizResult.findMany({ orderBy: { recordOrder: 'asc' } });
+  assert.equal(rows.length, 2);
+  assert.deepEqual(rows[0], first);
+  const last = rows[1];
+  assert.notEqual(last.id, first.id);
+  assert.deepEqual([last.kind, last.userId, last.topicId, last.quizId, last.score, last.maxPoints],
+    ['ATTEMPT', 'anna', 'root', 'quiz-root', 3, 4]);
+  const revision = await db.quizRevision.findUniqueOrThrow({ where: { id: last.quizRevisionId } });
   assert.deepEqual(last.questionStats, [
-    { type: 'true_false', correct: true, pointsEarned: 3 },
-    { type: 'multiple_choice', correct: false, pointsEarned: 0 },
+    { questionId: revision.questions[0].questionId, type: 'true_false', correct: true, pointsEarned: 3 },
+    { questionId: revision.questions[1].questionId, type: 'multiple_choice', correct: false, pointsEarned: 0 },
   ]);
   const course = await request('/statistics/course/course-a', 'teacher-a');
   assert.deepEqual(course.overallStats, stats(1, 1, 3, 75, [75], 1, 0));

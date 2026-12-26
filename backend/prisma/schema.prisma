@@ -20,6 +20,7 @@ model User {
   enrolledCourses Course[]     @relation("EnrolledCourses")
   feedbacks       Feedback[]
   quizResults     QuizResult[]
+  openQuizAttempts OpenQuizAttempt[]
   activityLogs    ActivityLog[]
 }
 
@@ -89,6 +90,7 @@ model QuizRevision {
   createdAt      DateTime     @default(now())
   changeNote     String?
   quiz           Quiz         @relation("QuizHistory", fields: [quizId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  openAttempts   OpenQuizAttempt[]
   currentFor     Quiz?        @relation("CurrentQuizRevision")
   results        QuizResult[]
 
@@ -163,31 +165,49 @@ model Feedback {
   course    Course @relation(fields: [courseId], references: [id])
 }
 
+// One transient row per started attempt. Completion moves its ID to QuizResult.
+model OpenQuizAttempt {
+  id             String       @id @default(uuid())
+  userId         String
+  quizId         String
+  quizRevisionId String
+  startedAt      DateTime     @default(now())
+  lastActivityAt DateTime     @default(now())
+  grades         Json         @default("[]")
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  revision       QuizRevision @relation(fields: [quizRevisionId, quizId], references: [id, quizId], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([quizId])
+  @@index([userId])
+  @@index([lastActivityAt])
+}
+
 model QuizResult {
   id             String   @id @default(uuid())
   quizId         String
   topicId        String
   userId         String
   score          Float
-  totalQuestions Int
+  totalQuestions Int?     // Original denominator of legacy rows. New attempts use maxPoints.
   questionStats  Json     @default("[]")
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  // Nullable until the legacy upsert and the statistics reader are switched together.
+  // Historical context is unknown for pre-WFP2 results.
   kind                    QuizResultKind @default(LEGACY_LAST)
   quizRevisionId          String?
   courseIdAtSubmission    String?
   rootTopicIdAtSubmission String?
-  maxPoints               Float?
-  recordedAt              DateTime?
+  maxPoints               Float
+  recordedAt              DateTime @default(dbgenerated("clock_timestamp()"))
+  recordOrder             BigInt   @unique @default(autoincrement())
   revision                QuizRevision?  @relation(fields: [quizRevisionId, quizId], references: [id, quizId], onDelete: NoAction, onUpdate: NoAction)
 
   quiz  Quiz  @relation(fields: [quizId], references: [id], onDelete: Cascade)
   topic Topic @relation(fields: [topicId], references: [id], onDelete: Cascade)
   user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@unique([userId, quizId])
+  @@index([userId, quizId, recordedAt(sort: Desc), recordOrder(sort: Desc)])
 }
 
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.

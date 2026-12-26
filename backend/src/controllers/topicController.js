@@ -1,5 +1,6 @@
 // Topic controller.
 // Handles source parsing, topic content, and quiz regeneration.
+const attempts = require("../services/quizAttemptService");
 const revisions = require("../services/quizRevisionService");
 const prisma = require("../utils/prisma");
 const axios = require("axios");
@@ -7,7 +8,7 @@ const { scrapeUrl, tryScrapeUrl } = require("../services/scraperService");
 const { parsePdfDocument } = require("../services/pdfService");
 const aiService = require("../services/aiService");
 const { resolveTopicCourseId, getCourseAccess } = require("../utils/courseAccess");
-const { sanitizeQuestionsForStudent, gradeQuestion } = require("../services/quizGrading");
+const { sanitizeQuestionsForStudent } = require("../services/quizGrading");
 
 // B7: enforce "enrolled student OR course owner" for a topic's course.
 // When the topic is not attached to any course (orphaned/reusable), there is no enrollment
@@ -221,9 +222,11 @@ async function preparePdfSource(file) {
   };
 }
 
-// GET Quiz for a topic
-// If missing or < 8 questions, regenerates to ensure a full session.
-exports.getQuizByTopic = async (req, res) => {
+// Existing read and explicit attempt start share topic loading and missing-quiz generation.
+exports.getQuizByTopic = (req, res) => loadTopicQuiz(req, res, false);
+exports.startQuizAttempt = (req, res) => loadTopicQuiz(req, res, true);
+
+async function loadTopicQuiz(req, res, startAttempt) {
   try {
     const { topicId } = req.params;
     const includeSubtopics = req.query.scope === "tree";
@@ -258,10 +261,15 @@ exports.getQuizByTopic = async (req, res) => {
       quiz = await revisions.saveGenerated(topicId, questions, { onlyIfMissing: true });
     }
 
+    if (startAttempt) {
+      const session = await attempts.start(quiz.id, topicId, req.user.userId || req.user.id);
+      quiz = { ...quiz, ...session };
+    }
+
     // B4: students receive the quiz WITHOUT correct answers/explanations.
     // Scoring + reveal happen server-side via POST /api/topics/quizzes/:quizId/grade.
     // The owner (professor) still gets the full quiz (e.g. for previewing).
-    const safeQuiz = isOwner
+    const safeQuiz = isOwner && !startAttempt
       ? revisions.forEditor(quiz)
       : { ...quiz, questions: sanitizeQuestionsForStudent(quiz.questions) };
 
@@ -270,36 +278,25 @@ exports.getQuizByTopic = async (req, res) => {
       ? (await getTopicTree(topicId)).map((topic) => topic.id)
       : [topicId];
 
-    res.json({ ...safeQuiz, scopeTopicIds });
+    res.status(startAttempt ? 201 : 200).json({ ...safeQuiz, scopeTopicIds });
   } catch (error) {
     if (error instanceof revisions.QuizWriteError) return res.status(error.status).json({ error: error.message });
     console.error("Quiz Fetch Error:", error.message);
     const statusCode = error.message?.toLowerCase().includes("quota") ? 503 : 500;
     res.status(statusCode).json({ error: error.message || "Failed to load or generate quiz." });
   }
-};
+}
 
 // POST grade a single quiz answer server-side (B4).
-// Body: { questionIndex, answer }. Returns { correct, partial, pointsEarned, maxPoints, correctAnswer, explanation }.
+// Body: { attemptId, questionIndex, answer }. Returns { correct, partial, pointsEarned, maxPoints, correctAnswer, explanation }.
 // The correct answer/explanation are returned only for the question the student just answered.
 exports.gradeQuizQuestion = async (req, res) => {
   try {
     const { quizId } = req.params;
-    const { questionIndex, answer } = req.body;
-
-    const quiz = await prisma.quiz.findUnique({ where: { id: quizId } });
-    if (!quiz) return res.status(404).json({ error: "Quiz not found" });
-
-    // Enforce enrollment/ownership via the quiz's topic.
-    if (!(await assertTopicAccess(req, res, quiz.topicId))) return;
-
-    const questions = Array.isArray(quiz.questions) ? quiz.questions : [];
-    const index = Number(questionIndex);
-    const question = Number.isInteger(index) ? questions[index] : null;
-    if (!question) return res.status(400).json({ error: "Invalid question index" });
-
-    res.json(gradeQuestion(question, answer));
+    const grade = await attempts.grade(quizId, req.user.userId || req.user.id, req.body);
+    res.json(grade);
   } catch (error) {
+    if (error instanceof revisions.QuizWriteError) return res.status(error.status).json({ error: error.message });
     console.error("Quiz grade error:", error.message);
     res.status(500).json({ error: "Failed to grade answer" });
   }

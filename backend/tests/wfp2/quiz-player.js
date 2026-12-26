@@ -52,7 +52,7 @@ async function checkQuizPlayer(t, apiOrigin, token, db) {
       assert.deepEqual(flags, { completed: scenario.completed, resources: scenario.resources });
       const result = await db.quizResult.findFirstOrThrow({ where: { userId: 'anna', quizId: 'quiz-' + scenario.topic } });
       assert.equal(result.score, scenario.score);
-      assert.equal(result.totalQuestions, 4);
+      assert.equal(result.maxPoints, 4);
       const progress = await db.progress.findMany({ where: { userId: 'anna', completed: true } });
       assert.deepEqual(progress.map(p => p.topicId).sort(), scenario.synced);
       if (scenario.synced.length) {

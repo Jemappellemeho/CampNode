@@ -21,6 +21,7 @@ router.get("/course/:courseId", verifyToken, topicController.getTopicsByCourse);
 // Route: GET /api/topics/quizzes/topic/:topicId
 // Fetch or auto-generate a quiz for a specific topic (answers stripped for students)
 router.get("/quizzes/topic/:topicId", verifyToken, topicController.getQuizByTopic);
+router.post("/quizzes/topic/:topicId/attempts", verifyToken, topicController.startQuizAttempt);
 
 // Route: POST /api/topics/quizzes/:quizId/grade
 // Server-side grading of a single answer (B4). Keeps correct answers off the client.

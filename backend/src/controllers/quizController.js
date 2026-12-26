@@ -1,4 +1,6 @@
 const revisions = require("../services/quizRevisionService");
+const { getTopicContext, getCourseAccess } = require("../utils/courseAccess");
+const { sanitizeQuestionsForStudent } = require("../services/quizGrading");
 const prisma = require("../utils/prisma");
 
 // 1. Create a new Quiz (POST)
@@ -21,9 +23,22 @@ exports.createQuiz = async (req, res) => {
 exports.getQuizzesByTopic = async (req, res) => {
   try {
     const { topicId } = req.params;
-    const quizzes = await prisma.quiz.findMany({ where: { topicId } });
-    
-    res.json(req.user.role === "PROFESSOR" ? quizzes.map(revisions.forEditor) : quizzes);
+    const userId = req.user.userId || req.user.id;
+    const quizzes = await prisma.$transaction(async tx => {
+      const topic = await getTopicContext(topicId, tx);
+      if (!topic) return [];
+      let canEdit = req.user.role === "PROFESSOR";
+      if (topic.courseId) {
+        const access = await getCourseAccess(userId, topic.courseId, tx);
+        if (!access.allowed) return null;
+        canEdit = canEdit && access.isOwner;
+      }
+      const rows = await tx.quiz.findMany({ where: { topicId } });
+      return canEdit ? rows.map(revisions.forEditor) :
+        rows.map(quiz => ({ ...quiz, questions: sanitizeQuestionsForStudent(quiz.questions) }));
+    }, { isolationLevel: "RepeatableRead" });
+    if (quizzes === null) return res.status(403).json({ error: "Access denied" });
+    res.json(quizzes);
   } catch (error) {
     res.status(500).json({ error: "Failed to fetch quizzes" });
   }

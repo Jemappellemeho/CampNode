@@ -14,13 +14,31 @@ async function resolveTopicCourseId(topicId) {
   return topic.courseId || topic.parentTopic?.courseId || null;
 }
 
+// Read the complete topic path in the caller's transaction. Course-less
+// topics remain distinguishable from missing topics.
+async function getTopicContext(topicId, db = prisma) {
+  const visited = new Set();
+  let courseId = null;
+  let id = topicId;
+  while (id) {
+    if (visited.has(id)) throw new Error("Cycle in topic hierarchy");
+    visited.add(id);
+    const topic = await db.topic.findUnique({ where: { id }, select: { courseId: true, parentTopicId: true } });
+    if (!topic) return null;
+    courseId ??= topic.courseId;
+    if (!topic.parentTopicId) return { courseId, rootTopicId: id };
+    id = topic.parentTopicId;
+  }
+  return null;
+}
+
 // Determine how a user relates to a course: owner (instructor) or enrolled student.
-async function getCourseAccess(userId, courseId) {
+async function getCourseAccess(userId, courseId, db = prisma) {
   if (!userId || !courseId) {
     return { exists: false, isOwner: false, isEnrolled: false, allowed: false };
   }
 
-  const course = await prisma.course.findUnique({
+  const course = await db.course.findUnique({
     where: { id: courseId },
     select: {
       instructorId: true,
@@ -54,4 +72,4 @@ async function assertEnrolledOrOwner(req, res, courseId) {
   return true;
 }
 
-module.exports = { resolveTopicCourseId, getCourseAccess, assertEnrolledOrOwner };
+module.exports = { getTopicContext, resolveTopicCourseId, getCourseAccess, assertEnrolledOrOwner };

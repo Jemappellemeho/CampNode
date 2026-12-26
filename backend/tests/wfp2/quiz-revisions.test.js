@@ -255,7 +255,7 @@ test('A slow AI response cannot overwrite a concurrent manual edit', async t => 
 test('Legacy initialization, reload with identities, idempotent command and unchanged historical result', async () => {
   const topicId = await topic('legacy');
   const legacy = await db.quiz.create({ data: { topicId, questions } });
-  const result = await db.quizResult.create({ data: { userId: student, topicId, quizId: legacy.id, totalQuestions: 2, score: 1 } });
+  const result = await db.quizResult.create({ data: { userId: student, topicId, quizId: legacy.id, totalQuestions: 2, maxPoints: 2, score: 1 } });
   const command = (...args) => execFileSync(process.execPath, [
     path.resolve(__dirname, '../../scripts/initializeQuizRevisions.js'), ...args,
   ], { encoding: 'utf8' });

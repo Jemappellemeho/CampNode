@@ -182,7 +182,9 @@ function gradeQuestion(question, answer) {
       fraction = 0;
   }
 
-  const pointsEarned = Math.round(fraction * maxPoints * 100) / 100;
+  const credit = fraction * maxPoints;
+  const rounded = credit > Number.MAX_SAFE_INTEGER / 100 ? credit : Math.round(credit * 100) / 100;
+  const pointsEarned = Math.min(maxPoints, rounded);
   return {
     correct: fraction >= 1,
     partial: fraction > 0 && fraction < 1,
@@ -196,6 +198,7 @@ function gradeQuestion(question, answer) {
 module.exports = {
   sanitizeQuestionsForStudent,
   getQuestionPoints,
+  getCorrectAnswerDisplay,
   getOpenAnswerGradingMode,
   getReorderCorrectItems,
   gradeQuestion,
