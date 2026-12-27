@@ -7,12 +7,6 @@ type LearningActivityStats = {
   todayMinutes: number;
 };
 
-// Send a real learning-activity chunk to the server (fire-and-forget).
-// Powers time-on-task, daily engagement, focus time and streak. Must never disrupt the UI.
-export const trackActivity = (payload: { courseId?: string | null; topicId?: string | null; seconds: number }) => {
-  api.post('/statistics/track', payload).catch(() => {});
-};
-
 // Fetch the logged-in student's server-side focus time + streak (real data).
 export const fetchMyLearningStats = async (): Promise<LearningActivityStats> => {
   try {

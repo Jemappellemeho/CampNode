@@ -4,11 +4,12 @@ import { computeRetroGridLayout } from '../utils/retroGridLayout';
 import { useParams, useNavigate } from 'react-router-dom';
 import SyllabusDrawer from '../components/SyllabusDrawer';
 import TopicAbstractModal from '../components/TopicAbstractModal';
+import { useActivityVisit, usePanelActivity } from '../utils/useLearningActivity';
 import NodeDetailPanel from '../components/NodeDetailPanel';
 import AiChatCompanion from '../components/AiChatCompanion';
 import { ChevronLeft } from 'lucide-react';
 import GuideOverlay from '../components/GuideOverlay';
-import { estimateLearningTime, formatLearningTime, getResourceTypeLabel, parseLearningMinutes, recordLearningActivity, trackActivity } from '../utils/learningTime';
+import { estimateLearningTime, formatLearningTime, getResourceTypeLabel, parseLearningMinutes, recordLearningActivity } from '../utils/learningTime';
 import { hasSeenGuide, markGuideSeen } from '../utils/guideSession';
 import RetroNode from '../components/RetroNode';
 
@@ -78,6 +79,10 @@ interface QuestionEditorTarget {
 // and AI-suggested branches, giving the course a gamified "cyber" look.
 export default function Retro() {
   const { courseId } = useParams();
+  return <CoursePlayer key={courseId} courseId={courseId} />;
+}
+
+function CoursePlayer({ courseId }: { courseId?: string }) {
   const navigate = useNavigate();
 
   // ============================================================================
@@ -613,23 +618,11 @@ export default function Retro() {
     persistStoredNotes(getQuestionNotesStorageKey(user?.id, courseId), topicNotes);
   }, [topicNotes, user?.id, courseId]);
 
-  // Real time-on-task tracking: measure how long a learning node stays open and report the
-  // elapsed seconds to the server when the node changes or the page unmounts (B-tracking).
-  useEffect(() => {
-    const topicId = selectedSubnode?.id;
-    if (!topicId || !courseId) return;
-    const startedAt = Date.now();
-    return () => {
-      const seconds = Math.round((Date.now() - startedAt) / 1000);
-      if (seconds >= 1) trackActivity({ courseId, topicId, seconds });
-    };
-  }, [selectedSubnode?.id, courseId]);
-
-  // Daily-engagement "online" ping when the course player loads (counts the student as active today).
-  useEffect(() => {
-    if (!courseId) return;
-    trackActivity({ courseId, seconds: 0 });
-  }, [courseId]);
+  const topicId = selectedSubnode?.id;
+  const rootTopicId = topicId && pathData.find(node =>
+    node.id === topicId || node.subnodes.some(sub => sub.id === topicId))?.id;
+  const panelRef = usePanelActivity(user?.id, courseId, topicId, rootTopicId);
+  useActivityVisit(courseId ? user?.id : undefined, courseId);
 
   // When a user passes a quiz, immediately check if that was enough to complete the entire topic
   useEffect(() => {
@@ -1071,6 +1064,7 @@ export default function Retro() {
       <TopicAbstractModal activeContent={activePopupContent} onClose={() => setActivePopupContent(null)} />
       {selectedSubnode && (
         <NodeDetailPanel
+          panelRef={panelRef}
           isOpen={!!selectedSubnode}
           onClose={() => setSelectedSubnode(null)}
           nodeName={selectedSubnode.name}

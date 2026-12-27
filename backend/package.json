@@ -11,6 +11,7 @@
     "test:wfp2-revisions": "sh tests/wfp2/run.sh revisions",
     "test:wfp2-attempts": "sh tests/wfp2/run.sh attempts",
     "test:wfp2-activity": "sh tests/wfp2/run.sh activity",
+    "test:wfp2-activity-client": "sh tests/wfp2/run.sh activity-client",
     "check:subtopic-move": "node scripts/checkSubtopicMove.js"
   },
   "dependencies": {

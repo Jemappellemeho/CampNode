@@ -21,7 +21,9 @@ import {
 import AiChatCompanion from '../components/AiChatCompanion';
 import GuideOverlay from '../components/GuideOverlay';
 import { hasSeenGuide, markGuideSeen } from '../utils/guideSession';
-import { getLearningActivityStats, fetchMyLearningStats, trackActivity } from '../utils/learningTime';
+import { getLearningActivityStats, fetchMyLearningStats } from '../utils/learningTime';
+
+import { useActivityVisit } from '../utils/useLearningActivity';
 
 function JoinCodeBadge({ code, isPublic }: { code: string; isPublic: boolean }) {
   const [copied, setCopied] = useState(false);
@@ -221,13 +223,13 @@ export default function Dashboard() {
   }, [user]);
 
   // Effect 3: Learning Activity check.
+  useActivityVisit(user?.role === 'STUDENT' ? user.id : undefined);
+
   // If the user is a student, we calculate how many days in a row they've studied 
   // and how many minutes they've spent learning today.
   useEffect(() => {
     if (user?.role === 'STUDENT') {
-      // Count this visit as activity today (keeps the daily streak alive on login),
-      // then load the real server-side focus time + streak.
-      trackActivity({ seconds: 0 });
+      // Show the local estimate until server-side focus time and streak arrive.
       setLearningActivity(getLearningActivityStats(user.id));
       fetchMyLearningStats().then((serverStats) => {
         if (serverStats.streak > 0 || serverStats.todayMinutes > 0) {

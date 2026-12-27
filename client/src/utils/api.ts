@@ -36,14 +36,14 @@ api.interceptors.response.use(
       try {
         // Refresh: Der Browser schickt den httpOnly Cookie automatisch mit
         const { data } = await axios.post(`${BASE}/auth/refresh`, {}, { withCredentials: true });
-        accessToken = data.token;
+        replaceToken(data.token);
 
         // Original-Request nochmal versuchen, diesmal mit neuem Token
         originalRequest.headers.Authorization = `Bearer ${accessToken}`;
         return api(originalRequest);
       } catch {
         // Refresh fehlgeschlagen → Session abgelaufen, User muss sich neu einloggen
-        accessToken = null;
+        clearToken();
         window.location.href = '/login';
       }
     }
@@ -52,8 +52,37 @@ api.interceptors.response.use(
   }
 );
 
+const sessionListeners = new Set<() => void>();
+
+// This client-side check only binds pending work to its original account.
+// Authorization is always checked by the server.
+export function tokenClaims(token: string | null) {
+  try {
+    if (!token) return null;
+    return JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))) as
+      { userId: string; exp?: number };
+  } catch { return null; }
+}
+
+export function sessionSubject(token: string | null) {
+  return tokenClaims(token)?.userId;
+}
+
+export function onSessionChange(listener: () => void) {
+  sessionListeners.add(listener);
+  return () => { sessionListeners.delete(listener); };
+}
+
+export function replaceToken(token: string) {
+  if (sessionSubject(token) !== sessionSubject(accessToken)) {
+    for (const listener of sessionListeners) listener();
+  }
+  accessToken = token;
+}
+
 // Wird nach erfolgreichem Login aufgerufen um den Token zu setzen
 export function setToken(token: string) {
+  for (const listener of sessionListeners) listener();
   accessToken = token;
 }
 
@@ -64,6 +93,7 @@ export function getToken() {
 
 // Löscht den Token aus dem Memory (beim Logout)
 export function clearToken() {
+  for (const listener of sessionListeners) listener();
   accessToken = null;
 }
 
@@ -73,7 +103,7 @@ export function clearToken() {
 export async function initAuth(): Promise<boolean> {
   try {
     const { data } = await axios.post(`${BASE}/auth/refresh`, {}, { withCredentials: true });
-    accessToken = data.token;
+    replaceToken(data.token);
     return true;
   } catch {
     return false; // Kein gültiger Refresh Token → nicht eingeloggt

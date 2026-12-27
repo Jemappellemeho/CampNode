@@ -11,6 +11,7 @@ interface Resource {
 }
 
 interface NodeDetailPanelProps {
+  panelRef: React.Ref<HTMLDivElement>;
   isOpen: boolean;
   onClose: () => void;
   nodeName: string;
@@ -27,6 +28,7 @@ interface NodeDetailPanelProps {
 // This sliding panel opens up when the user clicks on a big node in the Retro map.
 // It lists out all the videos, articles, and quizzes for that specific topic.
 function NodeDetailPanel({
+  panelRef,
   isOpen,
   onClose,
   nodeName,
@@ -150,7 +152,7 @@ function NodeDetailPanel({
       {/* -------------------------------------------------------------------------
           THE SLIDING PANEL ITSELF
       ------------------------------------------------------------------------- */}
-      <div className="fixed right-0 top-0 h-full w-full sm:w-96 bg-white dark:bg-gray-800 shadow-2xl z-50 transform transition-transform overflow-y-auto no-scrollbar">
+      <div ref={panelRef} className="fixed right-0 top-0 h-full w-full sm:w-96 bg-white dark:bg-gray-800 shadow-2xl z-50 transform transition-transform overflow-y-auto no-scrollbar">
         
         {/* PANEL HEADER (Colored to match the node they clicked on) */}
         <div className={`p-6 ${nodeColor === 'green' ? 'bg-green-500' : nodeColor === 'blue' ? 'bg-blue-500' : 'bg-gray-400'}`}>

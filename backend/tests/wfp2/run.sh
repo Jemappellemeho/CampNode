@@ -25,25 +25,28 @@ case "${1:-baseline}" in
       -c 'CREATE EXTENSION vector' >/dev/null
     node_modules/.bin/prisma db push --schema prisma/schema.prisma
     ;;
-  migration|revisions|attempts|activity)
+  migration|revisions|attempts|activity|activity-client)
     docker exec "$container" createdb -U postgres wfp2_upgrade
     node_modules/.bin/prisma generate --schema prisma/schema.prisma
     node --test tests/wfp2/migration.test.js
     ;;
   *)
-    echo "Expected baseline, migration, revisions, attempts or activity" >&2
+    echo "Expected baseline, migration, revisions, attempts, activity or activity-client" >&2
     exit 2
     ;;
 esac
 # Vite/Tailwind resolve the application config relative to the client directory.
 cd ../client
 node --test ../backend/tests/wfp2/baseline.test.js
-if [ "${1:-}" = revisions ] || [ "${1:-}" = attempts ] || [ "${1:-}" = activity ]; then
+if [ "${1:-}" = revisions ] || [ "${1:-}" = attempts ] || [ "${1:-}" = activity ] || [ "${1:-}" = activity-client ]; then
   node --test ../backend/tests/wfp2/quiz-revisions.test.js
 fi
-if [ "${1:-}" = attempts ] || [ "${1:-}" = activity ]; then
+if [ "${1:-}" = attempts ] || [ "${1:-}" = activity ] || [ "${1:-}" = activity-client ]; then
   node --test ../backend/tests/wfp2/quiz-attempts.test.js
 fi
-if [ "${1:-}" = activity ]; then
+if [ "${1:-}" = activity ] || [ "${1:-}" = activity-client ]; then
   node --test ../backend/tests/wfp2/activity.test.js
+fi
+if [ "${1:-}" = activity-client ]; then
+  node --test ../backend/tests/wfp2/activity-client.test.js
 fi
