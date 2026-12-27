@@ -3,6 +3,7 @@ const router = express.Router();
 const prisma = require("../utils/prisma");
 const { verifyToken } = require("../middleware/authMiddleware");
 
+const { recordActivity, ActivityError } = require("../services/activityLogService");
 const attempts = require("../services/quizAttemptService");
 const { QuizWriteError } = require("../services/quizRevisionService");
 
@@ -85,33 +86,15 @@ router.post("/quiz-result", verifyToken, async (req, res) => {
   }
 });
 
-// One tracked chunk is capped at 1h so an idle/abusive client can't inflate the numbers.
-const MAX_TRACK_SECONDS = 3600;
-
-// POST /api/statistics/track — record real learning activity.
-// Body: { courseId?, topicId?, seconds }. seconds=0 is a valid "online" ping (counts for
-// daily engagement + streak, but adds no focus time). Used for time-on-task, daily engagement,
-// student focus time and streak.
+// Acknowledge only a committed activity or an identical retry.
 router.post("/track", verifyToken, async (req, res) => {
   try {
-    const userId = getUserId(req);
-    const { courseId, topicId } = req.body;
-    const seconds = Math.max(0, Math.min(Math.round(Number(req.body.seconds) || 0), MAX_TRACK_SECONDS));
-
-    await prisma.activityLog.create({
-      data: {
-        userId,
-        courseId: typeof courseId === "string" && courseId ? courseId : null,
-        topicId: typeof topicId === "string" && topicId ? topicId : null,
-        seconds,
-      },
-    });
-
-    res.status(201).json({ ok: true });
+    const inserted = await recordActivity(getUserId(req), req.body);
+    res.status(inserted ? 201 : 200).json({ ok: true });
   } catch (error) {
-    console.error("Track activity failed:", error);
-    // Tracking must never break the learning flow — fail soft.
-    res.status(200).json({ ok: false });
+    if (error instanceof ActivityError) return res.status(error.status).json({ error: error.message });
+    console.error("Track activity failed:", error.code || error.name);
+    res.status(500).json({ error: "Could not store activity." });
   }
 });
 
