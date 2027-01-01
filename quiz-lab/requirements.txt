@@ -1,0 +1,5 @@
+# Versions are pinned before the pilot (see Exposé, Configuration).
+pypdf
+openai
+sentence-transformers
+pyyaml

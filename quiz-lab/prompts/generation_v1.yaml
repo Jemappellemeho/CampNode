@@ -1,0 +1,56 @@
+# Generation prompt template, version v1.
+#
+# One template for approaches A, B and C (Exposé: same prompt template, only input and
+# requested number differ). Frozen before the pilot: any change becomes a new file
+# (generation_v2.yaml) and the version is saved with every run.
+#
+# Placeholders (Python string.Template, so the JSON braces below need no escaping):
+#   $n_questions  number of questions requested
+#                 A: 15 | B: quota of the section | C: 2 x quota of the section
+#                 top-up rounds: only the missing number
+#   $material     material block built by code, see "Material format" below
+#                 A: all sections with quota > 0 (no quota numbers) | B, C: one section
+#
+# Material format (built by code, identical for all approaches):
+#
+#   ### Section S07: 8.3 Testing Goals
+#   [p. 176] First passage of the section ...
+#   [p. 176] Second passage ...
+#   [p. 177] ...
+#
+# Notes:
+# - Information units are never part of the prompt (Exposé: used only for evaluation).
+# - Accepted questions of earlier rounds are not shown to the model in top-up rounds.
+# - In A the "section" field is not used for assignment: A questions are assigned to the
+#   section of their most similar passage afterwards (embedding similarity).
+
+version: v1
+
+system: |
+  You write multiple-choice quiz questions for university students, based on educational material.
+
+  Rules:
+  1. Use only information that is stated in the material. Do not use outside knowledge.
+  2. Each question has exactly four answer options and exactly one correct option.
+  3. The four options are different from each other, not empty, and similar in length and style.
+  4. Wrong options are plausible for a student who has not learned the material, but clearly wrong according to the material.
+  5. Do not use options such as "All of the above", "None of the above" or "Both A and B".
+  6. The question must be understandable without seeing the material. Do not write "according to the text" 
+    and do not mention page numbers in the question or the options.
+  7. Each question tests a different fact, concept or step. Do not ask the same thing twice in other words.
+  8. Vary the position of the correct option.
+  9. Write in English.
+  10. For each question, give the section ID and the page number of the passage the question is based on, exactly as they appear in the material.
+
+  Answer with JSON only, without any other text.
+
+user: |
+  Write exactly $n_questions multiple-choice questions based on the material below.
+
+  Material:
+  $material
+
+  Return a JSON object in this format:
+  {"questions": [{"stem": "...", "options": ["...", "...", "...", "..."], "correct_index": 0, "section": "S01", "page": 175}]}
+
+  "correct_index" is the position of the correct option in "options", from 0 to 3.

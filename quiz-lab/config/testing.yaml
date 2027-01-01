@@ -1,0 +1,61 @@
+# Experiment configuration for the topic "Testing" (pilot topic).
+#
+# One file per topic (Exposé, Configuration). Identical for approaches A, B and C: the
+# approach is chosen on the command line, not here. A copy of this file is saved with
+# every run (settings.config_json), so later changes never affect saved runs.
+# Values marked TODO are fixed before the pilot.
+
+topic: testing
+
+source:
+  title: "Beginning Software Engineering, 1st edition, Chapter 8: Testing"
+  pages: "175-192"
+  pdf: data/materials/testing_ch8.pdf          # relative to quiz-lab/, not committed
+  # SHA-256 of the PDF. If the file is replaced, the check fails instead of silently
+  # generating from different material.
+  sha256: ebfc046d9d09a0a3e6ec26363ff3ad821fbb86f73ae6d26ef19a35410ef263ce
+
+# Frozen lists (steps 3 and 4 of the plan).
+section_list_version: v1
+unit_list_version: v1
+
+# Number of questions per section. Sections not listed get 0 and are not used.
+# The sum must be 15. TODO: filled in once the sections are defined (step 5).
+quotas: {}
+
+quiz:
+  num_questions: 15
+  num_options: 4
+  candidates_factor: 2        # approach C: 2 x quota candidates per section
+
+generation:
+  provider: openrouter
+  base_url: https://openrouter.ai/api/v1
+  api_key_env: OPENROUTER_API_KEY   # name of the variable in quiz-lab/.env
+  model: openai/gpt-oss-120b
+  # OpenRouter forwards requests to one of many hosts. Pin exactly one, with no fallback,
+  # so every run uses the same host and precision. Chosen on 2027-01-01 with
+  # scripts/check_openrouter.py: DeepInfra, bf16, supports JSON schema and seed.
+  route_provider: deepinfra/bf16
+  quantization: bf16          # sent as provider.quantizations: a host on another precision is refused
+  expected_provider: DeepInfra   # the "provider" field of every response must equal this
+  allow_fallbacks: false
+  prompt: prompts/generation_v1.yaml
+  temperature: 0.7            # TODO: fix before the pilot; > 0 so that the 3 runs can differ
+  reasoning_effort: medium    # TODO: low | medium | high
+  max_tokens: 8000            # TODO: check that 30 candidates of C fit
+  seed: null                  # optional; saved if set
+
+retries:
+  topup_rounds: 3             # per request, only the missing number of questions
+  attempts: 3                 # 1 attempt + at most 2 repeats of a failed run
+
+embeddings:
+  selection_model: BAAI/bge-base-en-v1.5                      # approach C
+  selection_model_revision: null                              # TODO: Hugging Face commit
+  evaluation_model: sentence-transformers/all-mpnet-base-v2   # metrics
+  evaluation_model_revision: null                             # TODO: Hugging Face commit
+
+thresholds:
+  tau_cov: null               # set on the pilot quizzes, then fixed
+  tau_red: null

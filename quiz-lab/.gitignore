@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Secrets (API keys)
+.env
+
+# Source PDFs are copyrighted book chapters: keep them local
+data/materials/*.pdf
+
+# Local SQLite database and exports
+*.sqlite
+*.sqlite3
+*.db
+output/
+
+# Downloaded embedding models
+.cache/
+
+# The root .gitignore ignores *.md; keep this folder's README
+!README.md
