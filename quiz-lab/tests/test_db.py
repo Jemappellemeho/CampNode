@@ -116,6 +116,26 @@ class DatabaseTest(unittest.TestCase):
         labels = db.get_reviewer_labels(self.conn, attempt, "R1")
         self.assertEqual(labels[1]["redundant_with"], [1])
 
+    def test_materials(self):
+        material_id = db.save_material(self.conn, "testing", "v1", "draft", "a" * 64, "b" * 64,
+                                       "data/passages/testing_v1.json", "c" * 64, 31, 71,
+                                       {"max_paragraphs": 3, "max_chars": 1200})
+        rows = db.get_materials(self.conn, "testing", "v1")
+        self.assertEqual(rows[0]["material_id"], material_id)
+        self.assertEqual(rows[0]["settings"]["max_paragraphs"], 3)
+        self.assertEqual(rows[0]["num_passages"], 71)
+
+    def test_version_1_database_is_upgraded(self):
+        path = Path(self.tmp.name) / "old.sqlite"
+        old = sqlite3.connect(path)
+        old.executescript(db.SCHEMA)               # a database made before table materials
+        old.execute("PRAGMA user_version = 1")
+        old.close()
+        conn = db.connect(path)
+        self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], db.SCHEMA_VERSION)
+        self.assertEqual(db.get_materials(conn, "testing"), [])
+        conn.close()
+
     def test_foreign_keys_are_enforced(self):
         with self.assertRaises(sqlite3.IntegrityError):
             db.start_attempt(self.conn, "no-such-run")

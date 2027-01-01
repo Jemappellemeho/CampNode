@@ -5,7 +5,7 @@ committed; only this schema and the code are.
 
 Groups from the Exposé and their tables:
     Run         runs, attempts
-    Input       inputs
+    Input       inputs, materials (prepared sections and passages of a topic, with file hashes)
     Settings    settings, llm_calls (what each request sent and which model actually answered)
     Output      candidates, selection_steps (C), questions (final quiz), invalid_items
     Evaluation  evaluations, reviewer_labels
@@ -26,7 +26,7 @@ from typing import Any, Iterable
 
 QUIZ_LAB_DIR = Path(__file__).resolve().parent.parent
 DEFAULT_DB_PATH = QUIZ_LAB_DIR / "data" / "quiz_lab.sqlite"
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2   # 2: table materials
 
 SCHEMA = """
 -- Run: one cell of the experiment (topic x approach x run number).
@@ -178,6 +178,33 @@ CREATE TABLE IF NOT EXISTS reviewer_labels (
 """
 
 
+# Added in schema version 2. Kept separate so that an existing version-1 database can be
+# upgraded by running only this part (see MIGRATIONS and connect()).
+MATERIALS_SCHEMA = """
+-- Material preparation (FR-02, FR-03): one row per build of the sections and passages.
+-- The passages themselves contain book text and stay in data/passages/ (not committed);
+-- the hashes prove which PDF and which passage file a run used.
+CREATE TABLE IF NOT EXISTS materials (
+    material_id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    topic                 TEXT NOT NULL,
+    section_list_version  TEXT NOT NULL,          -- v1, v2, ...
+    section_list_status   TEXT NOT NULL CHECK (section_list_status IN ('draft', 'frozen')),
+    source_file_hash      TEXT NOT NULL,          -- SHA-256 of the PDF
+    section_list_hash     TEXT NOT NULL,          -- SHA-256 of data/sections/<topic>_<version>.yaml
+    passages_file         TEXT NOT NULL,          -- path relative to quiz-lab
+    passages_file_hash    TEXT NOT NULL,          -- SHA-256 of that JSON file
+    num_sections          INTEGER NOT NULL,
+    num_passages          INTEGER NOT NULL,
+    settings_json         TEXT NOT NULL,          -- passage size limits used
+    code_version          TEXT NOT NULL,
+    created_at            TEXT NOT NULL
+);
+"""
+
+# Upgrades from the previous schema version: {new version: SQL}.
+MIGRATIONS = {2: MATERIALS_SCHEMA}
+
+
 # -------------- connection
 
 def now() -> str:
@@ -206,8 +233,14 @@ def connect(path: Path | str = DEFAULT_DB_PATH) -> sqlite3.Connection:
     conn.execute("PRAGMA foreign_keys = ON")
     version = conn.execute("PRAGMA user_version").fetchone()[0]
     if version == 0:
-        conn.executescript(SCHEMA)
+        conn.executescript(SCHEMA + MATERIALS_SCHEMA)
         conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+        conn.commit()
+    elif version < SCHEMA_VERSION:
+        # Upgrade step by step; existing rows are kept.
+        for step in range(version + 1, SCHEMA_VERSION + 1):
+            conn.executescript(MIGRATIONS[step])
+            conn.execute(f"PRAGMA user_version = {step}")
         conn.commit()
     elif version != SCHEMA_VERSION:
         raise RuntimeError(f"Database schema version {version}, code expects {SCHEMA_VERSION}.")
@@ -493,6 +526,36 @@ def get_reviewer_labels(conn: sqlite3.Connection, attempt_id: int, reviewer: str
     for row in rows:
         row["units"] = json.loads(row.pop("units_json"))
         row["redundant_with"] = json.loads(row.pop("redundant_with_json"))
+    return rows
+
+
+# ------------------ materials
+
+def save_material(conn: sqlite3.Connection, topic: str, section_list_version: str,
+                  section_list_status: str, source_file_hash: str, section_list_hash: str,
+                  passages_file: str, passages_file_hash: str, num_sections: int,
+                  num_passages: int, settings: dict) -> int:
+    """Record one build of sections and passages. Returns material_id."""
+    cur = conn.execute(
+        "INSERT INTO materials (topic, section_list_version, section_list_status, source_file_hash,"
+        " section_list_hash, passages_file, passages_file_hash, num_sections, num_passages,"
+        " settings_json, code_version, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (topic, section_list_version, section_list_status, source_file_hash, section_list_hash,
+         passages_file, passages_file_hash, num_sections, num_passages, _json(settings),
+         current_git_commit(), now()))
+    conn.commit()
+    return cur.lastrowid
+
+
+def get_materials(conn: sqlite3.Connection, topic: str, section_list_version: str | None = None) -> list[dict]:
+    """Builds of a topic, newest first."""
+    sql, params = "SELECT * FROM materials WHERE topic = ?", [topic]
+    if section_list_version:
+        sql += " AND section_list_version = ?"
+        params.append(section_list_version)
+    rows = _rows(conn.execute(sql + " ORDER BY material_id DESC", params))
+    for row in rows:
+        row["settings"] = json.loads(row.pop("settings_json"))
     return rows
 
 

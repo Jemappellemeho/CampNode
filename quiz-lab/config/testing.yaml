@@ -16,8 +16,14 @@ source:
   sha256: ebfc046d9d09a0a3e6ec26363ff3ad821fbb86f73ae6d26ef19a35410ef263ce
 
 # Frozen lists (steps 3 and 4 of the plan).
-section_list_version: v1
+section_list_version: v1     # data/sections/testing_v1.yaml
 unit_list_version: v1
+
+# Passages (Exposé: one to three paragraphs with a page number). A bullet list counts as one
+# paragraph; a paragraph longer than the limit is kept whole. Fixed before the pilot.
+material:
+  passage_max_paragraphs: 3
+  passage_max_chars: 1200
 
 # Number of questions per section. Sections not listed get 0 and are not used.
 # The sum must be 15. TODO: filled in once the sections are defined (step 5).

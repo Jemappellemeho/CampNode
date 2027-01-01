@@ -1,5 +1,5 @@
 # Versions are pinned before the pilot (see Exposé, Configuration).
-pypdf
+pymupdf        # PDF text with positions and fonts (AGPL licence; fine for this thesis code)
 openai
 sentence-transformers
 pyyaml

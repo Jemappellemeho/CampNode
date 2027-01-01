@@ -1,0 +1,246 @@
+# Section list for topic 'testing', version v1 (Exposé FR-03).
+# Drafted by `python run.py material draft`, then checked by hand against the PDF.
+# Fields you may edit while status is draft:
+#   sections[].title       display title (the heading field must stay as in the PDF)
+#   sections[].merge_into  ID of another section that takes this section's text, or null
+#   sidebars[].attach_to   section ID that takes the sidebar's text, or null to leave it out
+#   intro_attach_to        section that takes the text before the first heading, or null to leave it out
+#   replacements           exact text fixes found while comparing with the PDF
+# When everything matches the PDF set status: frozen. A frozen list is never edited;
+# a change means a new version (v2) in a new file.
+topic: testing
+version: v1
+status: draft
+source_sha256: ebfc046d9d09a0a3e6ec26363ff3ad821fbb86f73ae6d26ef19a35410ef263ce
+# p.175: the chapter introduction ("This chapter explains...") is left out: it only
+# announces the chapter and has no testable content (decision 2027-01-01).
+intro_attach_to: null
+sections:
+- id: S01
+  title: Testing Goals
+  heading: TESTING GOALS
+  page: 175
+  level: 1
+  merge_into: null
+- id: S02
+  title: Reasons Bugs Never Die
+  heading: REASONS BUGS NEVER DIE
+  page: 175
+  level: 1
+  merge_into: null
+- id: S03
+  title: Diminishing Returns
+  heading: Diminishing Returns
+  page: 175
+  level: 2
+  merge_into: null
+- id: S04
+  title: Deadlines
+  heading: Deadlines
+  page: 175
+  level: 2
+  merge_into: null
+- id: S05
+  title: Consequences
+  heading: Consequences
+  page: 176
+  level: 2
+  merge_into: null
+- id: S06
+  title: It’s Too Soon
+  heading: It’s Too Soon
+  page: 176
+  level: 2
+  merge_into: null
+- id: S07
+  title: Usefulness
+  heading: Usefulness
+  page: 176
+  level: 2
+  merge_into: null
+- id: S08
+  title: Obsolescence
+  heading: Obsolescence
+  page: 177
+  level: 2
+  merge_into: null
+- id: S09
+  title: It’s Not a Bug
+  heading: It’s Not a Bug
+  page: 177
+  level: 2
+  merge_into: null
+- id: S10
+  title: It Never Ends
+  heading: It Never Ends
+  page: 177
+  level: 2
+  merge_into: null
+- id: S11
+  title: It’s Better Than Nothing
+  heading: It’s Better Than Nothing
+  page: 178
+  level: 2
+  merge_into: null
+- id: S12
+  title: Fixing Bugs Is Dangerous
+  heading: Fixing Bugs Is Dangerous
+  page: 178
+  level: 2
+  merge_into: null
+- id: S13
+  title: Which Bugs to Fix
+  heading: Which Bugs to Fix
+  page: 179
+  level: 2
+  merge_into: null
+- id: S14
+  title: Levels of Testing
+  heading: LEVELS OF TESTING
+  page: 179
+  level: 1
+  merge_into: null
+- id: S15
+  title: Unit Testing
+  heading: Unit Testing
+  page: 179
+  level: 2
+  merge_into: null
+- id: S16
+  title: Integration Testing
+  heading: Integration Testing
+  page: 181
+  level: 2
+  merge_into: null
+- id: S17
+  title: Automated Testing
+  heading: Automated Testing
+  page: 182
+  level: 2
+  merge_into: null
+- id: S18
+  title: Component Interface Testing
+  heading: Component Interface Testing
+  page: 183
+  level: 2
+  merge_into: null
+- id: S19
+  title: System Testing
+  heading: System Testing
+  page: 184
+  level: 2
+  merge_into: null
+- id: S20
+  title: Acceptance Testing
+  heading: Acceptance Testing
+  page: 185
+  level: 2
+  merge_into: null
+- id: S21
+  title: Other Testing Categories
+  heading: Other Testing Categories
+  page: 185
+  level: 2
+  merge_into: null
+- id: S22
+  title: Testing Techniques
+  heading: TESTING TECHNIQUES
+  page: 186
+  level: 1
+  merge_into: null
+- id: S23
+  title: Exhaustive Testing
+  heading: Exhaustive Testing
+  page: 186
+  level: 2
+  merge_into: null
+- id: S24
+  title: Black-Box Testing
+  heading: Black-Box Testing
+  page: 187
+  level: 2
+  merge_into: null
+- id: S25
+  title: White-Box Testing
+  heading: White-Box Testing
+  page: 188
+  level: 2
+  merge_into: null
+- id: S26
+  title: Gray-Box Testing
+  heading: Gray-Box Testing
+  page: 188
+  level: 2
+  merge_into: null
+- id: S27
+  title: Testing Habits
+  heading: TESTING HABITS
+  page: 189
+  level: 1
+  merge_into: null
+- id: S28
+  title: Test and Debug When Alert
+  heading: Test and Debug When Alert
+  page: 189
+  level: 2
+  merge_into: null
+- id: S29
+  title: Test Your Own Code
+  heading: Test Your Own Code
+  page: 189
+  level: 2
+  merge_into: null
+- id: S30
+  title: Have Someone Else Test Your Code
+  heading: Have Someone Else Test Your Code
+  page: 190
+  level: 2
+  merge_into: null
+- id: S31
+  title: Fix Your Own Bugs
+  heading: Fix Your Own Bugs
+  page: 192
+  level: 2
+  merge_into: null
+sidebars:
+- title: Documentation Deleted
+  heading: DOCUMENTATION DELETED
+  page: 177
+  attach_to: S09
+- title: The Toolsmith
+  heading: THE TOOLSMITH
+  page: 178
+  attach_to: S11
+- title: Little Tests and Big Tests
+  heading: LITTLE TESTS AND BIG TESTS
+  page: 180
+  attach_to: S15
+- title: Outsourcing Tests
+  heading: OUTSOURCING TESTS
+  page: 182
+  attach_to: S17
+- title: The Big Picture
+  heading: THE BIG PICTURE
+  page: 183
+  attach_to: S18
+- title: Black-Box and White-Box Testing
+  heading: BLACK-BOX AND WHITE-BOX TESTING
+  page: 188
+  attach_to: S26
+- title: The Rules of Egoless Programming
+  heading: THE RULES OF EGOLESS PROGRAMMING
+  page: 190
+  attach_to: S30
+# Applied after automatic cleaning. "find" must match the cleaned text exactly once or more;
+# a replacement that matches nothing stops the build, so the list stays accurate.
+replacements:
+# p.176: the author of the quote is set in small caps, which the text layer cannot decode.
+# Removed; TODO (check in the PDF): write the name here instead of "" if you want to keep it.
+- find: "—B%&c(B%)w+"
+  replace: ""
+# p.186: a bold term is split in two ("Beta tes" + "t—").
+- find: "Beta tes t—"
+  replace: "Beta test—"
+# p.189: a URL broken at the end of a line.
+- find: "www.t3.org/ tangledwebs"
+  replace: "www.t3.org/tangledwebs"
